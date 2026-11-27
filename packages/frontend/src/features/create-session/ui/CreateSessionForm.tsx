@@ -33,18 +33,18 @@ import { PriceInput } from '@/shared/ui/price-input';
 import { Stepper } from '@/shared/ui/stepper';
 import { StickyBar } from '@/shared/ui/sticky-bar';
 import { useCourts, CourtOption } from '@/entities/court';
+import {
+  SUGGESTED_SESSION_HOURS,
+  addHoursToDateTimeLocal,
+  nextFullHour,
+  toDateTimeLocalValue,
+} from '@/entities/session';
 import { SkillLevelPicker } from '@/entities/user';
 import { useCreateSession } from '../api/use-create-session';
 import {
   makeCreateSessionSchema,
   type CreateSessionFormValues,
 } from '../model/schema';
-import {
-  SUGGESTED_SESSION_HOURS,
-  addHoursToDateTimeLocal,
-  nextFullHour,
-  toDateTimeLocalValue,
-} from '../lib/session-times';
 import {
   useT,
   useLanguageStore,

@@ -1,20 +1,25 @@
-// features/edit-session/ui: the host's edit form. Court and time are shown but locked (request
-// items copy them, so changing them would need a sync -- see UpdateSessionInput); everything else
-// that lives only on the session's own item is editable. Cover photo is passed in as `coverField`
-// by the page (a feature can't import another feature), and uploads on its own, immediately.
+// features/edit-session/ui: the host's edit form. Everything on the session can change except
+// while it's inside the schedule lock (SCHEDULE_LOCK_HOURS before the start): then court and time
+// are shown but disabled, and the rest stays editable. Changing the time or court is a
+// "reschedule" -- the server copies it to every join request through a stream fan-out and notifies
+// the affected players. Cover photo is passed in as `coverField` by the page (a feature can't
+// import another feature), and uploads on its own, immediately.
 import { useMemo, type ReactNode } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
-import { ArrowRight, Lock, MapPin, Users } from 'lucide-react';
+import { ArrowRight, Lock, Users } from 'lucide-react';
 import {
   MAX_SLOTS_PER_SESSION,
+  SCHEDULE_LOCK_HOURS,
   ShuttleType,
   type SessionItemResponse,
   type UpdateSessionInput,
 } from '@shuttle-connect/types';
 import { SkillLevelPicker } from '@/entities/user';
+import { CourtOption, useCourts } from '@/entities/court';
+import { toDateTimeLocalValue } from '@/entities/session';
 import {
   Form,
   FormControl,
@@ -32,6 +37,7 @@ import {
 } from '@/shared/ui/select';
 import { Button } from '@/shared/ui/button';
 import { FormSection } from '@/shared/ui/form-section';
+import { Input } from '@/shared/ui/input';
 import { PriceInput } from '@/shared/ui/price-input';
 import { Stepper } from '@/shared/ui/stepper';
 import { StickyBar } from '@/shared/ui/sticky-bar';
@@ -42,20 +48,51 @@ import {
   useLanguageStore,
   useT,
 } from '@/shared/i18n';
-import { formatDayHeader, formatTimeRange } from '@/shared/lib';
+import { areasForCity } from '@/shared/lib';
 import { useUpdateSession } from '../api/use-update-session';
 import {
   makeEditSessionSchema,
   type EditSessionFormValues,
 } from '../model/schema';
 
+// Standalone, not inlined in the component body -- Date.now() called directly during render trips
+// the React Compiler's purity rule (same pattern as ManageSessionPage's hasStarted).
+function isScheduleLocked(startTime: string): boolean {
+  return (
+    new Date(startTime).getTime() - Date.now() <=
+    SCHEDULE_LOCK_HOURS * 60 * 60 * 1000
+  );
+}
+
+function toFormValues(session: SessionItemResponse): EditSessionFormValues {
+  return {
+    area: session.court.district,
+    courtId: session.court.id,
+    startTime: toDateTimeLocalValue(new Date(session.startTime)),
+    endTime: toDateTimeLocalValue(new Date(session.endTime)),
+    slotsTotal: session.slotsTotal,
+    minSkillLevel: session.minSkillLevel,
+    priceMale: session.priceMale,
+    priceFemale: session.priceFemale,
+    shuttleType: session.shuttleType as ShuttleType,
+    description: session.description,
+  };
+}
+
 // Only what actually changed goes over the wire, so an untouched field can't overwrite a value
-// someone else (a concurrent edit) just set.
+// someone else (a concurrent edit) just set. Times are compared as the form's own strings (the
+// datetime-local value has no seconds, the session's ISO does), against what the form opened with.
 function changesFrom(
   values: EditSessionFormValues,
   session: SessionItemResponse,
+  opened: EditSessionFormValues,
 ): UpdateSessionInput {
   const changes: UpdateSessionInput = {};
+  if (values.courtId !== session.court.id) changes.courtId = values.courtId;
+  if (values.startTime !== opened.startTime)
+    changes.startTime = new Date(values.startTime).toISOString();
+  if (values.endTime !== opened.endTime)
+    changes.endTime = new Date(values.endTime).toISOString();
   if (values.slotsTotal !== session.slotsTotal)
     changes.slotsTotal = values.slotsTotal;
   if (values.priceMale !== session.priceMale)
@@ -84,29 +121,33 @@ export function EditSessionForm({
   const { mutate, isPending } = useUpdateSession();
 
   const filledSlots = session.slotsTotal - session.slotsRemaining;
+  const opened = toFormValues(session);
+  const locked = isScheduleLocked(session.startTime);
   const schema = useMemo(
-    () => makeEditSessionSchema(filledSlots),
-    [filledSlots],
+    () => makeEditSessionSchema(filledSlots, t, opened.startTime),
+    [filledSlots, t, opened.startTime],
   );
 
   const form = useForm<EditSessionFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      slotsTotal: session.slotsTotal,
-      minSkillLevel: session.minSkillLevel,
-      priceMale: session.priceMale,
-      priceFemale: session.priceFemale,
-      shuttleType: session.shuttleType as ShuttleType,
-      description: session.description,
-    },
+    // useForm reads defaultValues only on the first render.
+    defaultValues: opened,
   });
 
   const slotsTotal = useWatch({ control: form.control, name: 'slotsTotal' });
+  const area = useWatch({ control: form.control, name: 'area' });
   const openSlots = slotsTotal - filledSlots;
+  const { data: courts, isLoading: isCourtsLoading } = useCourts(
+    session.court.city,
+    area,
+  );
 
   const onSubmit = (values: EditSessionFormValues) => {
     mutate(
-      { sessionId: session.id, changes: changesFrom(values, session) },
+      {
+        sessionId: session.id,
+        changes: changesFrom(values, session, opened),
+      },
       {
         onSuccess: () => {
           toast.success(t.changesSaved);
@@ -126,27 +167,151 @@ export function EditSessionForm({
         className="flex flex-col gap-8"
         noValidate
       >
-        <div className="bg-card flex flex-col gap-1.5 rounded-xl border p-4">
-          <span className="text-primary-700 text-xs font-extrabold tracking-wider uppercase">
-            {formatDayHeader(new Date(session.startTime), language)}
-          </span>
-          <span className="text-3xl font-extrabold tracking-tight">
-            {formatTimeRange(session.startTime, session.endTime, language)}
-          </span>
-          <span className="font-extrabold">{session.court.name}</span>
-          <span className="flex items-center gap-1.5 text-sm">
-            <MapPin className="size-4 flex-none" />
-            {areaNames[session.court.district][language]} · {session.court.city}
-          </span>
-          <span className="text-muted-foreground mt-1 flex items-center gap-1.5 text-xs">
-            <Lock className="size-3.5 flex-none" />
-            {t.lockedFieldsNote}
-          </span>
-        </div>
-
         {coverField}
 
-        <FormSection index={1} title={t.sec3}>
+        {locked && (
+          <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+            <Lock className="size-3.5 flex-none" />
+            {t.scheduleLockNoteLead} {SCHEDULE_LOCK_HOURS}{' '}
+            {t.scheduleLockNoteTrail}
+          </p>
+        )}
+
+        <FormSection index={1} title={t.sec1}>
+          <FormField
+            control={form.control}
+            name="area"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t.areaLabel}</FormLabel>
+                <Select
+                  value={field.value}
+                  disabled={locked}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    form.setValue('courtId', '', { shouldDirty: true });
+                  }}
+                >
+                  <FormControl>
+                    <SelectTrigger className="h-12 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {areasForCity(session.court.city).map((a) => (
+                      <SelectItem key={a} value={a}>
+                        {areaNames[a][language]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="courtId"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t.courtL}</FormLabel>
+                <Select
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  disabled={locked || isCourtsLoading || !courts?.length}
+                >
+                  <FormControl>
+                    <SelectTrigger className="h-12 w-full">
+                      <SelectValue
+                        placeholder={isCourtsLoading ? '...' : undefined}
+                      />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {courts?.map((court) => (
+                      <CourtOption key={court.id} court={court} />
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </FormSection>
+
+        <FormSection index={2} title={t.sec2}>
+          {/* One column on phones, same reason as the create form. */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="startTime"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t.start}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="datetime-local"
+                      className="h-12 text-base font-extrabold"
+                      disabled={locked}
+                      {...field}
+                      onChange={(e) => {
+                        // Moving the start keeps the session's length: shift the end by the same
+                        // amount (read before field.onChange, while the old start is still set).
+                        const prevStart = new Date(
+                          form.getValues('startTime'),
+                        ).getTime();
+                        const prevEnd = new Date(
+                          form.getValues('endTime'),
+                        ).getTime();
+                        const nextStart = new Date(e.target.value).getTime();
+                        field.onChange(e);
+                        if (
+                          !Number.isNaN(prevStart) &&
+                          !Number.isNaN(prevEnd) &&
+                          !Number.isNaN(nextStart)
+                        ) {
+                          form.setValue(
+                            'endTime',
+                            toDateTimeLocalValue(
+                              new Date(nextStart + (prevEnd - prevStart)),
+                            ),
+                            {
+                              shouldDirty: true,
+                              shouldValidate: form.formState.isSubmitted,
+                            },
+                          );
+                        }
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="endTime"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t.end}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="datetime-local"
+                      className="h-12 text-base font-extrabold"
+                      disabled={locked}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        </FormSection>
+
+        <FormSection index={3} title={t.sec3}>
           <FormField
             control={form.control}
             name="slotsTotal"
@@ -192,7 +357,7 @@ export function EditSessionForm({
           />
         </FormSection>
 
-        <FormSection index={2} title={t.sec4}>
+        <FormSection index={4} title={t.sec4}>
           <div className="grid grid-cols-2 gap-4">
             {(['priceMale', 'priceFemale'] as const).map((name) => (
               <FormField
@@ -247,7 +412,7 @@ export function EditSessionForm({
           />
         </FormSection>
 
-        <FormSection index={3} title={t.sec5}>
+        <FormSection index={5} title={t.sec5}>
           <FormField
             control={form.control}
             name="description"

@@ -22,6 +22,7 @@ const NOTIF_MID_KEY: Record<NotificationType, keyof Messages> = {
   [NotificationType.REQUEST_APPROVED]: 'notifApprovedMid',
   [NotificationType.REQUEST_REJECTED]: 'notifRejectedMid',
   [NotificationType.REQUEST_WITHDRAWN]: 'notifWithdrawnMid',
+  [NotificationType.SESSION_RESCHEDULED]: 'notifRescheduledMid',
 };
 
 // CREATED/WITHDRAWN are things a player did -- the host is told, and reacts from the manage
@@ -32,6 +33,8 @@ const NOTIF_LINK_TARGET: Record<NotificationType, 'manage' | 'detail'> = {
   [NotificationType.REQUEST_APPROVED]: 'detail',
   [NotificationType.REQUEST_REJECTED]: 'detail',
   [NotificationType.REQUEST_WITHDRAWN]: 'manage',
+  // The player is told, and wants to see the session's new time -- their own view of it.
+  [NotificationType.SESSION_RESCHEDULED]: 'detail',
 };
 
 // Standalone, not inlined in the component body -- Date.now() called directly during render trips

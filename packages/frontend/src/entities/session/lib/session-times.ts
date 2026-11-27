@@ -1,4 +1,5 @@
-// features/create-session/lib: start/end-time helpers for the create form.
+// entities/session/lib: start/end-time helpers shared by the create and edit forms (moved here from
+// features/create-session so edit-session can use them without a feature -> feature import).
 // MAX_SESSION_HOURS is shared with the server (Session.validateTimeSlot enforces it for real);
 // this file re-exports it so existing imports of `MAX_SESSION_HOURS` from here keep working.
 import { MAX_SESSION_HOURS } from '@shuttle-connect/types';

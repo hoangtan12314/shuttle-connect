@@ -8,10 +8,7 @@ import {
   SkillLevel,
 } from '@shuttle-connect/types';
 import type { Messages } from '@/shared/i18n';
-import {
-  MAX_SESSION_DURATION_MS,
-  MAX_SESSION_HOURS,
-} from '../lib/session-times';
+import { MAX_SESSION_DURATION_MS, MAX_SESSION_HOURS } from '@/entities/session';
 
 // features/create-session/model: Zod schema mirroring CreateSessionInput (end > start, slots,
 // etc.) -- server-side validation (CreateSessionDto's class-validator decorators, plus
