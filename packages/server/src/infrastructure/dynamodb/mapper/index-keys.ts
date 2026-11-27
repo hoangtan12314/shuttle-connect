@@ -6,9 +6,16 @@ import { Area, City } from '@shuttle-connect/types';
 // whether a mapper/repository calls one of these for a given item -- never by field naming, unlike
 // the table's previous semantic-key design.
 
+// The sort-key halves are exported on their own because a reschedule that keeps the court only
+// rewrites the sort key (the partition key doesn't move) -- and it must do so through here, not by
+// re-spelling the format at the call site.
+export const sessionGsi1Sk = (startTime: number) => startTime;
+export const sessionGsi2Sk = (startTime: number) => `SESSION#${startTime}`;
+export const requestGsi2Sk = (sessionStartTime: number) => `REQUEST#${sessionStartTime}`;
+
 export const sessionGsi1 = (city: City, district: Area, startTime: number) => ({
   GSI1PK: `SLOC#${city}#${district}`,
-  GSI1SK: startTime,
+  GSI1SK: sessionGsi1Sk(startTime),
 });
 
 export const courtGsi1 = (city: City, district: Area, createdAt: number) => ({
@@ -20,10 +27,10 @@ export const courtLocationKey = (city: City, district: Area): string => `CLOC#${
 
 export const sessionGsi2 = (hostId: string, startTime: number) => ({
   GSI2PK: `USER#${hostId}`,
-  GSI2SK: `SESSION#${startTime}`,
+  GSI2SK: sessionGsi2Sk(startTime),
 });
 
 export const requestGsi2 = (userId: string, sessionStartTime: number) => ({
   GSI2PK: `USER#${userId}`,
-  GSI2SK: `REQUEST#${sessionStartTime}`,
+  GSI2SK: requestGsi2Sk(sessionStartTime),
 });

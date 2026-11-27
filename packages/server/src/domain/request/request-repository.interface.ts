@@ -1,10 +1,24 @@
 import {
+  Area,
+  City,
   RequestItemResponse,
   RequestStatus,
   SessionItemResponse,
   UserItemResponse,
 } from '@shuttle-connect/types';
 import { Request } from './request.entity';
+
+// The fields a request item copies from its session (see DATABASE_DESIGN.md, Denormalization).
+export interface SessionCopies {
+  courtName: string;
+  lat: number;
+  lng: number;
+  // The repository turns these into the stored `location` key (an infrastructure format).
+  city: City;
+  district: Area;
+  startTime: number;
+  endTime: number;
+}
 
 export interface RequestRepository {
   create(
@@ -14,6 +28,17 @@ export interface RequestRepository {
   ): Promise<RequestItemResponse>;
   getByUserId(userId: string): Promise<RequestItemResponse[]>;
   getBySessionId(sessionId: string): Promise<RequestItemResponse[]>;
+  // Every requester of the session (any status), paginated. The schedule fan-out's producer
+  // enqueues one message per id.
+  listRequesterIds(sessionId: string): Promise<string[]>;
+  // Brings ONE request's copies in line with `copies` (and re-keys its GSI2 sort key), writing only
+  // if they differ so a redelivered message costs a read, not a write. Returns the request's status
+  // (so the caller can decide whether to notify), or null if the request no longer exists.
+  syncSessionCopy(
+    sessionId: string,
+    userId: string,
+    copies: SessionCopies,
+  ): Promise<RequestStatus | null>;
   getBySessionAndUser(sessionId: string, userId: string): Promise<RequestItemResponse | null>;
   approveRequest(sessionId: string, userId: string, currentSlotsRemaining: number): Promise<void>;
   rejectRequest(sessionId: string, userId: string): Promise<RequestItemResponse>;

@@ -5,11 +5,19 @@ import {
   CourtItemResponse,
   SessionItemResponse,
   SessionOverview,
+  SCHEDULE_LOCK_HOURS,
   SessionStatus,
   UserItemResponse,
 } from '@shuttle-connect/types';
-import { Session, SessionRepository } from '../../../domain/session';
-import { SessionMapper, sessionGsi1, sessionGsi2, toLocationKey } from '../mapper';
+import { Session, SessionRepository, type SessionUpdateChanges } from '../../../domain/session';
+import {
+  SessionMapper,
+  sessionGsi1,
+  sessionGsi1Sk,
+  sessionGsi2,
+  sessionGsi2Sk,
+  toLocationKey,
+} from '../mapper';
 import { DYNAMODB_CLIENT, TABLE_NAME } from '../provider';
 import {
   DynamoDBDocumentClient,
@@ -27,6 +35,7 @@ import {
   InvalidCoverUploadError,
   SessionNotEditableError,
 } from '../../../domain/shared/errors';
+import { ScheduleLockedError } from '../../../domain/session/session.error';
 
 @Injectable()
 export class SessionRepositoryDynamoDB implements SessionRepository {
@@ -58,11 +67,15 @@ export class SessionRepositoryDynamoDB implements SessionRepository {
     return (result.Items ?? []).map(SessionMapper.toOverview);
   }
 
-  async findById(id: string): Promise<SessionItemResponse | null> {
+  async findById(
+    id: string,
+    options?: { consistent?: boolean },
+  ): Promise<SessionItemResponse | null> {
     const result = await this.client.send(
       new GetCommand({
         TableName: this.tableName,
         Key: { PK: `SESSION#${id}`, SK: 'META' },
+        ConsistentRead: options?.consistent,
       }),
     );
 
@@ -129,7 +142,7 @@ export class SessionRepositoryDynamoDB implements SessionRepository {
     sessionId: string,
     hostId: string,
     expected: { slotsTotal: number; slotsRemaining: number },
-    changes: Parameters<SessionRepository['update']>[3],
+    changes: SessionUpdateChanges,
   ): Promise<SessionItemResponse> {
     const sets: string[] = [];
     const values: Record<string, unknown> = {
@@ -138,6 +151,9 @@ export class SessionRepositoryDynamoDB implements SessionRepository {
       ':open': SessionStatus.OPEN,
       ':full': SessionStatus.FULL,
     };
+    // `status` is always aliased (reserved word, used in the condition). Any other alias is added
+    // only when its SET clause is, because DynamoDB rejects an alias nothing references.
+    const names: Record<string, string> = { '#s': 'status' };
     const set = (attr: string, key: string, value: unknown) => {
       sets.push(`${attr} = ${key}`);
       values[key] = value;
@@ -156,6 +172,34 @@ export class SessionRepositoryDynamoDB implements SessionRepository {
       set('#s', ':newStatus', changes.slots.status);
     }
 
+    const lockAt = Date.now() + SCHEDULE_LOCK_HOURS * 60 * 60 * 1000;
+    if (changes.schedule) {
+      const { startTime, endTime, court } = changes.schedule;
+      set('start_time', ':st', startTime);
+      set('end_time', ':et', endTime);
+      // The session's own index entries move with its time: GSI1 (browse, sorted by start) and
+      // GSI2 (the host's hosted list). The sort-key builders come from index-keys.ts.
+      set('GSI1SK', ':g1sk', sessionGsi1Sk(startTime));
+      set('GSI2SK', ':g2sk', sessionGsi2Sk(startTime));
+      values[':lockAt'] = lockAt;
+      // Counts reschedules, in the same atomic write as the change itself. The fan-out stamps it on
+      // each queue message so the worker can tell a superseded reschedule from the latest one
+      // without comparing clocks.
+      sets.push('schedule_version = if_not_exists(schedule_version, :zero) + :one');
+      values[':zero'] = 0;
+      values[':one'] = 1;
+      if (court) {
+        names['#loc'] = 'location';
+        set('court_id', ':cid', court.id);
+        set('court_name', ':cname', court.name);
+        set('lat', ':lat', court.latitude);
+        set('lng', ':lng', court.longitude);
+        set('#loc', ':loc', toLocationKey(court.city, court.district));
+        // A different court can be a different district, i.e. a different GSI1 partition.
+        set('GSI1PK', ':g1pk', sessionGsi1(court.city, court.district, startTime).GSI1PK);
+      }
+    }
+
     try {
       const result = await this.client.send(
         new UpdateCommand({
@@ -172,8 +216,11 @@ export class SessionRepositoryDynamoDB implements SessionRepository {
             'attribute_exists(PK) AND user_id = :host AND start_time > :now AND (#s = :open OR #s = :full)' +
             (changes.slots
               ? ' AND slots_total = :oldTotal AND slots_remaining = :oldRemaining'
-              : ''),
-          ExpressionAttributeNames: { '#s': 'status' },
+              : '') +
+            // Re-checks the reschedule lock at the write: the current start must still be more than
+            // SCHEDULE_LOCK_HOURS away (the new start was checked by the use case).
+            (changes.schedule ? ' AND start_time > :lockAt' : ''),
+          ExpressionAttributeNames: names,
           ExpressionAttributeValues: values,
           ReturnValues: 'ALL_NEW',
         }),
@@ -196,6 +243,9 @@ export class SessionRepositoryDynamoDB implements SessionRepository {
       }
       if (new Date(current.startTime).getTime() <= Date.now()) {
         throw new SessionNotEditableError('the session has already started');
+      }
+      if (changes.schedule && new Date(current.startTime).getTime() <= lockAt) {
+        throw new ScheduleLockedError();
       }
       throw new ConcurrentUpdateError();
     }

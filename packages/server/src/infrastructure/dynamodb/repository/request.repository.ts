@@ -2,13 +2,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   DynamoDBDocumentClient,
   GetCommand,
-  PutCommand,
   QueryCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
-import { Request, RequestRepository } from '../../../domain/request';
-import { RequestMapper, requestGsi2, toLocationKey } from '../mapper';
+import { Request, RequestRepository, type SessionCopies } from '../../../domain/request';
+import { RequestMapper, requestGsi2, requestGsi2Sk, toLocationKey } from '../mapper';
 import { DYNAMODB_CLIENT, TABLE_NAME } from '../provider';
 import {
   RequestItemResponse,
@@ -298,6 +297,80 @@ export class RequestRepositoryDynamoDB implements RequestRepository {
     return (result.Items ?? []).map(RequestMapper.toResponse);
   }
 
+  async listRequesterIds(sessionId: string): Promise<string[]> {
+    const userIds: string[] = [];
+    let lastKey: Record<string, unknown> | undefined;
+
+    // Paginated on purpose (getBySessionId stops at 50): a fan-out that silently skipped requesters
+    // past the first page would leave exactly the stale copies it exists to fix.
+    do {
+      const page = await this.client.send(
+        new QueryCommand({
+          TableName: this.tableName,
+          KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+          ProjectionExpression: 'user_id',
+          ExpressionAttributeValues: { ':pk': `SESSION#${sessionId}`, ':skPrefix': 'REQUEST#' },
+          ExclusiveStartKey: lastKey,
+        }),
+      );
+      lastKey = page.LastEvaluatedKey;
+      for (const row of page.Items ?? []) userIds.push(row.user_id as string);
+    } while (lastKey);
+
+    return userIds;
+  }
+
+  async syncSessionCopy(
+    sessionId: string,
+    userId: string,
+    copies: SessionCopies,
+  ): Promise<RequestStatus | null> {
+    const key = { PK: `SESSION#${sessionId}`, SK: `REQUEST#USER#${userId}` };
+    const location = toLocationKey(copies.city, copies.district);
+
+    // Strongly consistent: an eventually consistent read could show the pre-update copies of a row
+    // we (or a redelivery of this message) just fixed, and we'd write the same values again.
+    const { Item: row } = await this.client.send(
+      new GetCommand({ TableName: this.tableName, Key: key, ConsistentRead: true }),
+    );
+    if (!row) return null;
+
+    const inSync =
+      row.court_name === copies.courtName &&
+      row.lat === copies.lat &&
+      row.lng === copies.lng &&
+      row.location === location &&
+      row.session_start_time === copies.startTime &&
+      row.session_end_time === copies.endTime;
+    if (inSync) return row.status as RequestStatus;
+
+    const updated = await this.client.send(
+      new UpdateCommand({
+        TableName: this.tableName,
+        Key: key,
+        // `#loc`: LOCATION is a DynamoDB reserved word.
+        UpdateExpression:
+          'SET court_name = :cn, lat = :lat, lng = :lng, #loc = :loc, session_start_time = :st, session_end_time = :et, GSI2SK = :g2sk',
+        // The row was just read, but a status change could land in between; this write doesn't
+        // touch status, and the condition keeps a vanished row from being recreated half-empty.
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeNames: { '#loc': 'location' },
+        ExpressionAttributeValues: {
+          ':cn': copies.courtName,
+          ':lat': copies.lat,
+          ':lng': copies.lng,
+          ':loc': location,
+          ':st': copies.startTime,
+          ':et': copies.endTime,
+          ':g2sk': requestGsi2Sk(copies.startTime),
+        },
+        // The status as of the write -- fresher than the read above if an approval just landed.
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+    return updated.Attributes?.status as RequestStatus;
+  }
+
   async getBySessionId(sessionId: string): Promise<RequestItemResponse[]> {
     const result = await this.client.send(
       new QueryCommand({
@@ -353,7 +426,12 @@ export class RequestRepositoryDynamoDB implements RequestRepository {
     // missing join_count to 1, which is exactly what the use case read to compute this value).
     const expectedPreviousJoinCount = item.join_count - 1;
 
-    const command = new PutCommand({
+    // A transaction, not a bare Put: the second item is a ConditionCheck that the session still has
+    // the time and court this request is about to copy. The caller read `session` earlier in the
+    // request; if a reschedule AND its fan-out both landed since, a plain Put would write the old
+    // copies after the fan-out already ran and nothing would ever fix them. The check turns that
+    // window into a retryable 409.
+    const putItem = {
       TableName: this.tableName,
       Item: itemToBeSaved,
       // A withdrawn request's item can be overwritten by a fresh one -- withdrawing frees the
@@ -368,13 +446,33 @@ export class RequestRepositoryDynamoDB implements RequestRepository {
         ':withdrawn': RequestStatus.WITHDRAWN,
         ':expectedJoinCount': expectedPreviousJoinCount,
       },
-    });
+    };
 
     try {
-      await this.client.send(command);
+      await this.client.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              ConditionCheck: {
+                TableName: this.tableName,
+                Key: { PK: `SESSION#${session.id}`, SK: 'META' },
+                ConditionExpression: 'start_time = :st AND court_id = :cid',
+                ExpressionAttributeValues: {
+                  ':st': sessionStartTime,
+                  ':cid': session.court.id,
+                },
+              },
+            },
+            { Put: putItem },
+          ],
+        }),
+      );
     } catch (err) {
-      if (err instanceof ConditionalCheckFailedException) {
-        throw new DuplicateRequestError();
+      if (err instanceof TransactionCanceledException) {
+        // CancellationReasons is index-aligned with TransactItems: [0] is the session check, [1]
+        // is the duplicate/rejoin condition on the request row.
+        const sessionMoved = err.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed';
+        throw sessionMoved ? new ConcurrentUpdateError() : new DuplicateRequestError();
       }
       throw err;
     }

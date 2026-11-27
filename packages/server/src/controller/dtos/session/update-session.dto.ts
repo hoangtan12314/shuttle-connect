@@ -1,6 +1,7 @@
 import {
   IsEnum,
   IsInt,
+  IsISO8601,
   IsNumber,
   IsOptional,
   IsString,
@@ -17,6 +18,18 @@ import {
 } from '@shuttle-connect/types';
 
 export class UpdateSessionDto implements UpdateSessionInput {
+  @IsOptional()
+  @IsISO8601()
+  startTime?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  endTime?: string;
+
+  @IsOptional()
+  @IsString()
+  courtId?: string;
+
   @IsOptional()
   @IsInt()
   @Min(1)

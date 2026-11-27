@@ -1,8 +1,14 @@
 import { randomUUID } from 'crypto';
-import { MAX_SESSION_HOURS, SessionStatus, SkillLevel } from '@shuttle-connect/types';
+import {
+  MAX_SESSION_HOURS,
+  SCHEDULE_LOCK_HOURS,
+  SessionStatus,
+  SkillLevel,
+} from '@shuttle-connect/types';
 import {
   InvalidSlotValuesError,
   SessionFullError,
+  ScheduleLockedError,
   SessionNotOpenError,
   SlotsBelowFilledError,
 } from './session.error';
@@ -132,7 +138,22 @@ export class Session {
     };
   }
 
+  // Pure. Both the current start and the requested one must be further than SCHEDULE_LOCK_HOURS
+  // away: the first stops a host moving a session that's about to happen, the second stops them
+  // moving it to a time when approved players could no longer withdraw.
+  static assertCanReschedule(currentStart: Date, newStart: Date, now: Date = new Date()): void {
+    const lockAt = now.getTime() + SCHEDULE_LOCK_HOURS * 60 * 60 * 1000;
+    if (currentStart.getTime() <= lockAt || newStart.getTime() <= lockAt) {
+      throw new ScheduleLockedError();
+    }
+  }
+
   static validateTimeSlot(startTime: Date, endTime: Date) {
+    // Every comparison below is false against NaN, so an Invalid Date would otherwise pass them all.
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
+      throw new InvalidSessionTimeError(startTime, endTime);
+    }
+
     if (startTime >= endTime) {
       throw new InvalidSessionTimeError(startTime, endTime);
     }

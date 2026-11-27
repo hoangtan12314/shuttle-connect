@@ -17,11 +17,13 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "resync-session": "ts-node --transpile-only scripts/resync-session.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1095.0",
     "@aws-sdk/client-s3": "^3.1164.0",
+    "@aws-sdk/client-sqs": "^3.1169.0",
     "@aws-sdk/lib-dynamodb": "^3.1095.0",
     "@aws-sdk/util-dynamodb": "^3.996.7",
     "@codegenie/serverless-express": "^5.0.0",

@@ -83,6 +83,8 @@ function makeRequestRepo(
     revertApproval: jest.fn(),
     revertRejection: jest.fn(),
     withdrawRequest: jest.fn(),
+    listRequesterIds: jest.fn(),
+    syncSessionCopy: jest.fn(),
     ...overrides,
   };
 }

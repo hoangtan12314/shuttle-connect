@@ -38,6 +38,8 @@ export interface SessionRecord {
   cover_key?: string;
   // How many covers have been confirmed for this session -- capped by setCover's condition.
   cover_change_count?: number;
+  // Bumped by every time/court change (see SessionRepositoryDynamoDB.update). Absent = never.
+  schedule_version?: number;
 }
 
 const coverUrlOf = (item: Record<string, any>): string | null =>
@@ -112,6 +114,8 @@ export class SessionMapper {
         },
         // A session that was just created can't have a cover yet -- that's a separate upload.
         coverUrl: null,
+        // Never rescheduled yet; matches what the read path returns for an item with no counter.
+        scheduleVersion: 0,
       };
     }
 
@@ -143,6 +147,7 @@ export class SessionMapper {
         name: item.user_name,
       },
       coverUrl: coverUrlOf(item),
+      scheduleVersion: item.schedule_version ?? 0,
     };
   }
 

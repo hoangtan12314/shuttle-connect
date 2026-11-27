@@ -1,6 +1,6 @@
 import { MAX_SESSION_HOURS, SessionStatus, SkillLevel } from '@shuttle-connect/types';
 import { Session } from './session.entity';
-import { SessionFullError, SessionNotOpenError } from './session.error';
+import { ScheduleLockedError, SessionFullError, SessionNotOpenError } from './session.error';
 import {
   InvalidFieldLengthError,
   InvalidSessionTimeError,
@@ -127,5 +127,34 @@ describe('Session.validateTimeSlot', () => {
 
   it('throws when start >= end', () => {
     expect(() => Session.validateTimeSlot(END, START)).toThrow(InvalidSessionTimeError);
+  });
+});
+
+describe('Session.assertCanReschedule', () => {
+  const now = new Date('2026-06-01T12:00:00.000Z');
+  const hoursFromNow = (h: number) => new Date(now.getTime() + h * 60 * 60 * 1000);
+
+  it('passes when both the current and the new start are more than 6h away', () => {
+    expect(() =>
+      Session.assertCanReschedule(hoursFromNow(24), hoursFromNow(30), now),
+    ).not.toThrow();
+  });
+
+  it('throws when the current start is within 6h', () => {
+    expect(() => Session.assertCanReschedule(hoursFromNow(3), hoursFromNow(30), now)).toThrow(
+      ScheduleLockedError,
+    );
+  });
+
+  it('throws when the new start is within 6h', () => {
+    expect(() => Session.assertCanReschedule(hoursFromNow(24), hoursFromNow(5), now)).toThrow(
+      ScheduleLockedError,
+    );
+  });
+
+  it('treats exactly 6h as locked (the boundary is exclusive, like the withdraw cutoff)', () => {
+    expect(() => Session.assertCanReschedule(hoursFromNow(6), hoursFromNow(30), now)).toThrow(
+      ScheduleLockedError,
+    );
   });
 });

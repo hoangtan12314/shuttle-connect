@@ -71,4 +71,15 @@ describe('classifyTransition', () => {
   it('ignores an already-approved request being "approved" again', () => {
     expect(classifyTransition(APPROVED, APPROVED)).toBeNull();
   });
+
+  // The schedule fan-out rewrites request rows without touching `status`. Each rewrite is a MODIFY
+  // record that reaches this classifier too -- it must be a no-op, or every reschedule would
+  // re-notify every player.
+  it('ignores a PENDING request rewritten in place (fan-out echo)', () => {
+    expect(classifyTransition(PENDING, PENDING)).toBeNull();
+  });
+
+  it('ignores a REJECTED request rewritten in place (fan-out echo)', () => {
+    expect(classifyTransition(REJECTED, REJECTED)).toBeNull();
+  });
 });

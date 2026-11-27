@@ -11,9 +11,24 @@ import {
 } from '@shuttle-connect/types';
 import { Session } from './session.entity';
 
+// What one conditional write may change. `slots` carries the already-resized counts and status
+// (Session.resizeSlots); `schedule` is the new time and, only if the court moved, the new court.
+export interface SessionUpdateChanges {
+  priceMale?: number;
+  priceFemale?: number;
+  shuttleType?: ShuttleType;
+  minSkillLevel?: SkillLevel;
+  description?: string;
+  slots?: { slotsTotal: number; slotsRemaining: number; status: SessionStatus };
+  schedule?: { startTime: number; endTime: number; court?: CourtItemResponse };
+}
+
 export interface SessionRepository {
   listSessionsByDistrict(city: City, area: Area, startTime?: Date): Promise<SessionOverview[]>;
-  findById(id: string): Promise<SessionItemResponse | null>;
+  // `consistent` forces a strongly consistent read. The default is eventually consistent, which
+  // can return the item from just before a write that already returned -- the schedule fan-out
+  // needs the latest, so it asks for this.
+  findById(id: string, options?: { consistent?: boolean }): Promise<SessionItemResponse | null>;
   getByUserId(userId: string): Promise<SessionOverview[]>;
   create(
     session: Session,
@@ -28,14 +43,7 @@ export interface SessionRepository {
     sessionId: string,
     hostId: string,
     expected: { slotsTotal: number; slotsRemaining: number },
-    changes: {
-      priceMale?: number;
-      priceFemale?: number;
-      shuttleType?: ShuttleType;
-      minSkillLevel?: SkillLevel;
-      description?: string;
-      slots?: { slotsTotal: number; slotsRemaining: number; status: SessionStatus };
-    },
+    changes: SessionUpdateChanges,
   ): Promise<SessionItemResponse>;
   // Points the session at a new cover key, in one conditional write: only the host, and only
   // while the session is under maxChanges cover changes. Returns the previous key (so the

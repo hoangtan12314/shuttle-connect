@@ -1,4 +1,4 @@
-import { ErrorCode } from '@shuttle-connect/types';
+import { ErrorCode, SCHEDULE_LOCK_HOURS } from '@shuttle-connect/types';
 import { ValidationError } from '../shared/errors';
 
 export class InvalidSlotValuesError extends ValidationError {
@@ -20,6 +20,19 @@ export class SlotsBelowFilledError extends ValidationError {
   constructor(newTotal: number, filled: number) {
     super(`slotsTotal (${newTotal}) can't be below the ${filled} slot(s) already filled.`);
     this.name = 'SlotsBelowFilledError';
+  }
+}
+
+// Rescheduling (time/court) is refused inside SCHEDULE_LOCK_HOURS of the start -- see
+// SCHEDULE_LOCK_HOURS in @shuttle-connect/types for why it matches the withdraw cutoff.
+export class ScheduleLockedError extends ValidationError {
+  readonly code = ErrorCode.SCHEDULE_LOCKED;
+
+  constructor() {
+    super(
+      `The time and court can only be changed while the session is more than ${SCHEDULE_LOCK_HOURS} hours away, and the new start must be too.`,
+    );
+    this.name = 'ScheduleLockedError';
   }
 }
 
