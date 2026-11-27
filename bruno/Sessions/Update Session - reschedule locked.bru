@@ -1,0 +1,37 @@
+meta {
+  name: Update Session - reschedule locked
+  type: http
+  seq: 12
+}
+
+patch {
+  url: {{apiUrl}}/sessions/{{sessionId}}
+  body: json
+  auth: inherit
+}
+
+script:pre-request {
+  // 2h from now is inside the 6h schedule lock, so the NEW start alone is enough to refuse it.
+  const start = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  bru.setVar("lockedStart", start.toISOString());
+  bru.setVar("lockedEnd", end.toISOString());
+}
+
+body:json {
+  {
+    "startTime": "{{lockedStart}}",
+    "endTime": "{{lockedEnd}}"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.success: eq false
+  res.body.error.code: eq SCHEDULE_LOCKED
+}
+
+docs {
+  `Session.assertCanReschedule` refuses a new start within `SCHEDULE_LOCK_HOURS` (6) of now. Nothing
+  is written, so the previous request's time is unchanged.
+}

@@ -1,0 +1,46 @@
+meta {
+  name: Update Session - reschedule
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{apiUrl}}/sessions/{{sessionId}}
+  body: json
+  auth: inherit
+}
+
+script:pre-request {
+  // Create Session starts the session 24h out, so +25h is still far outside the 6h lock.
+  const start = new Date(Date.now() + 25 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
+  bru.setVar("rescheduleStart", start.toISOString());
+  bru.setVar("rescheduleEnd", end.toISOString());
+}
+
+body:json {
+  {
+    "startTime": "{{rescheduleStart}}",
+    "endTime": "{{rescheduleEnd}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+}
+
+tests {
+  test("the session now has the new time", function () {
+    const session = res.getBody().data;
+    expect(new Date(session.startTime).toISOString()).to.equal(bru.getVar("rescheduleStart"));
+    expect(new Date(session.endTime).toISOString()).to.equal(bru.getVar("rescheduleEnd"));
+  });
+}
+
+docs {
+  A reschedule: moves the session by an hour and keeps the court. The session item is updated
+  synchronously; the join requests' copies are rewritten afterwards by the `session-schedule-changed`
+  stream Lambda, so a request created earlier in this collection shows the new time only after a
+  short delay (check `.sst/log/lambda/` for the run).
+}

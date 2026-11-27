@@ -173,7 +173,7 @@ infrastructure/   DynamoDB repository implementations, NestJS DI modules (ioc/),
 controller/       NestJS controllers, request DTOs (class-validator), the global exception filter
 ```
 
-Vertical slices (controller → use case → repository → DynamoDB) exist for `session` (create, get by id, host-only partial update via `PATCH /sessions/:id` — `listAll` is a stub that returns `[]`), `court` (create, get by id) and `request` (create only). `user` has an entity, repository and `ResolveCurrentUserUseCase` but no controller. Don't assume full CRUD exists for any of them.
+Vertical slices (controller → use case → repository → DynamoDB) exist for `session` (create, get by id, host-only partial update via `PATCH /sessions/:id`, including rescheduling time/court — `listAll` is a stub that returns `[]`), `court` (create, get by id) and `request` (create only). `user` has an entity, repository and `ResolveCurrentUserUseCase` but no controller. Don't assume full CRUD exists for any of them.
 
 Domain entities follow one consistent shape: private constructor, `static create(props)` (validates and throws domain errors), `static fromPersistence(props)` (no validation, used when rehydrating from storage), and `toJSON()`. Repositories are interfaces defined in `domain/`, bound to a DI token (`Symbol`, e.g. `SESSION_REPOSITORY`) and implemented in `infrastructure/dynamodb/`. When adding a repository method, register any new providers it needs in the relevant `infrastructure/ioc/*.module.ts` — a provider that exists but isn't added to a module's `providers` array fails at DI resolution time (or per-request, for constructor-injected dependencies deeper in the chain), not at compile time.
 
@@ -264,8 +264,43 @@ route explicit, or the throttle stops targeting it.
 unlinked Lambda works fine until the first covered session passes through it, then every call on
 that session 500s with `"shuttle-connect-media-cdn" is not linked` -- data-dependent, so it
 slips past testing on photo-less sessions. Any function whose module provides `SESSION_REPOSITORY`
-needs the link: today that's `session-handler` and `request-handler` (`infra/function.ts`) and the
-`request-status-changed` stream subscriber (`infra/notification.ts`).
+needs the link: today that's `session-handler` and `request-handler` (`infra/function.ts`), the
+`request-status-changed` stream subscriber (`infra/notification.ts`) and the `request-copy-sync`
+queue worker (`infra/fanout.ts`). The schedule fan-out's *producer* never loads a session, so it
+doesn't link it.
+
+### Rescheduling a session, the fan-out queue, and the DLQs
+
+A session's time and court are editable (`PATCH /sessions/:id`) only while its start is more than
+`SCHEDULE_LOCK_HOURS` (6, the same number as the withdraw cutoff) away, and the new start must be
+too. Request items copy the session's court and time, so after the edit a pipeline re-copies them:
+DynamoDB stream -> `session-schedule-changed` (producer, one SQS message per request) ->
+`request-copy-sync` queue -> worker Lambda (`infra/fanout.ts`), which also notifies APPROVED/PENDING
+players (`SESSION_RESCHEDULED`). Design, and why a queue / why standard not FIFO / why the stream
+stays in front: `documentation/DATABASE_DESIGN.md`, *Denormalization*. The rule to keep: **the
+worker copies the session's current values, never anything carried in the message or the stream
+record** -- that is what makes retries, redeliveries and redrives converge. The one narrow
+exception is `schedule_version`, a counter bumped by every time/court change and stamped on each
+message: the worker uses it only to skip the *notification* of a superseded reschedule (message
+version < session version), after the row has been synced. Never use it to decide what to copy.
+
+Three DLQs, each with a CloudWatch alarm (`infra/alerts.ts`), and they are **not** the same kind:
+- **`request-copy-sync-dlq`** (SQS): holds the real messages. Fix the cause (the worker's logs name
+  the session), then SQS console -> the DLQ -> **Start DLQ redrive**. Safe to repeat. Messages stay
+  14 days.
+- **`session-schedule-changed-dlq`** and **`request-status-changed-dlq`** (stream failures): hold
+  only shard/sequence metadata, not the record, so they can't be redriven. For a schedule failure,
+  find the session id in the producer's logs (`.sst/log/lambda/` in dev, CloudWatch when deployed)
+  and run `npx sst shell -- pnpm --filter server resync-session <sessionId>` (add `--notify` only if
+  no player was told about the move). It syncs every request directly, without the queue, and is
+  always safe to run.
+- Purge the DLQ message afterwards, or its alarm stays on.
+
+A separate alarm, `request-copy-sync-stuck`, fires when the main queue's oldest message has waited
+over 5 minutes (a stuck or throttled worker).
+
+Alert emails: set `ALERT_EMAIL=<address>` when running `sst deploy`; SNS sends a confirmation link
+that has to be clicked once. Unset, the alarms still exist but nobody is emailed.
 
 **Jest and `sst`:** the `sst` package is ESM-only and ts-jest emits CommonJS, so any spec whose
 imports reach `Resource` would fail to load. `packages/server/src/__mocks__/sst.ts` is a manual mock

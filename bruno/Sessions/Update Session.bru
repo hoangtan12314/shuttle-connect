@@ -35,8 +35,8 @@ tests {
 }
 
 docs {
-  `PATCH /sessions/:id`, as the host. Only the fields sent change. Court and time are not
-  accepted at all (request items copy them), and `slotsTotal` is deliberately left out of this
+  `PATCH /sessions/:id`, as the host. Only the fields sent change. Time and court are left out
+  here on purpose (see `Update Session - reschedule`), and `slotsTotal` is deliberately left out of this
   request: later folders assert `slotsTotal: 8` / `slotsRemaining: 7`, so resizing the session
   here would break them. The server-side resize rules (never below the filled count, FULL <-> OPEN
   flip) are covered by `update-session.use-case.spec.ts`.

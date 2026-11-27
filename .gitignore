@@ -67,3 +67,5 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 .tmp
 
 sample-ui-images
+# Lab script state (cached login tokens, resource ids)
+.fanout-lab/

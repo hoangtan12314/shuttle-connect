@@ -157,7 +157,7 @@ SK = "NOTIF#<epochMs>#<eventId>"
 ```
 
 `recipientId` is whoever should see this notification — the host for `REQUEST_CREATED`/
-`REQUEST_WITHDRAWN`, the requesting player for `REQUEST_APPROVED`/`REQUEST_REJECTED` — not
+`REQUEST_WITHDRAWN`, the requesting player for `REQUEST_APPROVED`/`REQUEST_REJECTED`/`SESSION_RESCHEDULED` — not
 always the host, despite the item still living in that person's own `USER#<id>` partition
 (the same item collection their profile `META` row is in).
 
@@ -170,9 +170,10 @@ Query:
 ```
 
 Each item carries `type` (`NotificationType`: `REQUEST_CREATED`, `REQUEST_APPROVED`,
-`REQUEST_REJECTED`, `REQUEST_WITHDRAWN`), `session_id`/`court_name`/`session_start_time` (copied
-from the request item's own denormalized fields — no extra read), `actor_name` (whoever
-performed the action: the player for `CREATED`/`WITHDRAWN`, the host for `APPROVED`/`REJECTED`),
+`REQUEST_REJECTED`, `REQUEST_WITHDRAWN`, `SESSION_RESCHEDULED`), `session_id`/`court_name`/
+`session_start_time` (copied from the request item's own denormalized fields — no extra read; for
+`SESSION_RESCHEDULED`, the *new* values), `actor_name` (whoever performed the action: the player for
+`CREATED`/`WITHDRAWN`, the host for `APPROVED`/`REJECTED`/`SESSION_RESCHEDULED`),
 `was_approved` (only meaningful for `WITHDRAWN`; the stream record's old image), `created_at`,
 and `expires_at`.
 
@@ -248,15 +249,21 @@ the item only points at it.
   `join_count`.
 
 **Editing a session** (`SessionRepositoryDynamoDB.update`, `PATCH /sessions/:id`) is one conditional
-`UpdateCommand` on the `META` item only -- request items are never touched, which is why court and
-time are *not* editable: requests copy `court_name`, `location`, `session_start_time` and the GSI2
-sort key from the session, and nothing keeps those in sync. What *is* editable (prices, shuttle,
-minimum level, description, total slots) lives only on the session item, and none of it feeds a GSI
-key. The condition re-checks `user_id = :host`, `start_time > :now`, `status` is OPEN/FULL, and
-`slots_total`/`slots_remaining` still equal what the use case read -- the same optimistic slot
-check `approveRequest` uses, so an approval landing mid-edit fails the edit (409) instead of being
-overwritten. Changing `slots_total` moves only `slots_remaining` (the filled count is fixed by
-approvals) and sets `status` to FULL when no slot is left, OPEN otherwise.
+`UpdateCommand` on the `META` item. Prices, shuttle, minimum level, description and total slots live
+only there and feed no GSI key. The condition re-checks `user_id = :host`, `start_time > :now` and
+`status` is OPEN/FULL; when slots change it also requires `slots_total`/`slots_remaining` to still
+equal what the use case read -- the same optimistic check `approveRequest` uses, so an approval
+landing mid-edit fails the edit (409) instead of being overwritten. (A price or notes edit doesn't
+set slots, so it doesn't carry that clause.) Changing `slots_total` moves only `slots_remaining`
+(the filled count is fixed by approvals) and sets `status` to FULL when no slot is left, OPEN
+otherwise.
+
+**Rescheduling** (`startTime`/`endTime`/`courtId` in the same PATCH) additionally rewrites the
+session's own index keys -- `GSI1SK` and `GSI2SK`, plus `GSI1PK` when the new court is in another
+district -- through the builders in `mapper/index-keys.ts`, and requires `start_time > now +
+SCHEDULE_LOCK_HOURS` (6h, the same number as the withdraw cutoff), both for the current start
+(re-checked in the condition) and the new one. The request items' copies are brought in line
+afterwards by the fan-out described under *Denormalization* below.
 
 `setCover` uses `ReturnValues: 'ALL_OLD'`: the old image is the only way to learn the previous
 `cover_key` (so its object can be deleted) in that single write. Neither attribute is part of a
@@ -309,14 +316,91 @@ To avoid a second lookup on common reads, some fields are copied ("denormalized"
 | Request | `court_name`, `lat`, `lng`, `location` | Court (via the session) |
 | Request | `session_start_time`, `session_end_time` | Session |
 
-**Trade-off:** these copies can go stale if the source changes (a user renames themselves, a court's address changes). This is fixed with an event-driven fan-out rather than a query-time join:
+**Trade-off:** these copies can go stale if the source changes. They are repaired by an
+event-driven fan-out rather than a query-time join. **Only the session -> request half is
+implemented** (below); the court-rename and user-rename halves are still design intent.
 
-1. **DynamoDB Streams** on the table emits an event whenever an item changes.
-2. A **Lambda** function checks whether a denormalized field (`court_name`, `user_name`, `skill_level`) actually changed.
-3. **Court changed** → query the (deferred) court-index for that `court_id` → get every affected session → for each, also `Query` the base table on `PK = SESSION#<id>` to reach its request items → batch-update the copied fields on both levels.
-4. **User changed** → query GSI2 for that `user_id` → get every session they host and every request they've made → batch-update the copied fields.
+### Session -> request fan-out (implemented)
 
-This is eventual consistency: there's a brief lag between the source change and every copy catching up. Acceptable here since court/name changes are rare, and the trade-off favors the far more frequent case (rendering session/request lists without a join). None of this particular Streams/Lambda fan-out (repairing stale denormalized copies) is implemented yet — this section is design intent. The table's stream is live, though: §5's withdrawal notifications are a separate, already-implemented Streams consumer, with its own filter and Lambda.
+```
+host PATCH --> META item --> DynamoDB Stream --> session-schedule-changed (producer Lambda)
+                                                   | hasScheduleChanged? -> list requesters
+                                                   v SendMessageBatch, one message per request
+                                         SQS request-copy-sync --(5 failed receives)--> request-copy-sync-dlq
+                                                   v batches of 10, partial batch responses
+                                         request-copy-sync (worker Lambda)
+                                           consistent-read the session, update THAT request's row
+                                           if it differs, then notify (APPROVED/PENDING)
+```
+
+1. The stream emits a `MODIFY` for the session's `META` item. The event-source filter admits only
+   `PK` beginning `SESSION#` with `SK = META` and `eventName = MODIFY`.
+2. The **producer** compares the old and new image (`hasScheduleChanged`: `start_time`, `end_time`,
+   `court_id`). Most META modifies are slot changes from approvals and stop here. Otherwise it lists
+   the session's requesters (paginated) and sends one SQS message each:
+   `{ sessionId, userId, eventId, occurredAt, scheduleVersion }` -- no copied values.
+3. The **worker** (`SyncRequestCopyUseCase`) handles one request per message: a strongly consistent
+   read of the session, then it rewrites that request's `court_name`, `lat`, `lng`, `location`,
+   `session_start_time`, `session_end_time` and `GSI2SK` (so it re-sorts in the player's list) if
+   they differ.
+4. For an APPROVED/PENDING request it writes a `SESSION_RESCHEDULED` notification (section 5), keyed
+   by the stream `eventID` like every other notification.
+
+**Why a queue between the stream and the writes.** One Lambda doing everything fails as a unit: a
+single bad row or notification re-runs the whole session, and when retries run out, a stream DLQ
+message holds only shard/sequence metadata, not the record, so it can't be redriven. With one
+message per request, each row retries independently (`ReportBatchItemFailures` reports only the
+failed messages of a batch), and what lands in the SQS DLQ is the real message, replayable with the
+console's "Start DLQ redrive".
+
+**Why the stream still sits in front** instead of the use case sending to SQS after the write: a
+write followed by a send is a dual write -- if the send fails, the edit is committed and the event
+is lost. The stream guarantees the producer sees every committed edit (a transactional outbox).
+
+**Why a standard queue, not FIFO.** The worker copies the session's *current* values, so order
+doesn't matter and a duplicate is harmless. FIFO's ordering guarantee would cost throughput limits
+and money for nothing here.
+
+Properties worth knowing:
+
+- **Converges, never replays.** The worker ignores the message's contents beyond the ids and copies
+  the session's current values, so a retried, late, redriven or out-of-order message still ends at
+  the latest state.
+- **No stale notices.** A reschedule bumps the session's `schedule_version` in the same atomic write
+  as the change, and the producer stamps it on each message. If a message sat in the DLQ while the
+  host rescheduled again, the worker still syncs the row (to the latest values) but skips the
+  notification when `message.scheduleVersion < session.scheduleVersion` -- the newer event's own
+  message tells the player. A counter, not `occurredAt` vs an `updated_at`: those come from different
+  clocks (DynamoDB's stream vs our Lambda), so the *latest* event could look older than the session
+  and lose its notice. A message without a version (queued before the counter, or `resync-session`)
+  is treated as current. The version only gates the notice, never the copy.
+- **Idempotent.** A row that already matches isn't written (a redelivery costs a read); notification
+  writes are conditional on `attribute_not_exists(SK)`. The producer can safely re-send a whole
+  session's messages if it fails midway.
+- **Echo.** The row updates are `MODIFY` records on `REQUEST#` items, which reach
+  `request-status-changed`; the status didn't change, so `classifyTransition` returns `null`.
+- **Join race.** `RequestRepositoryDynamoDB.create` is a `TransactWrite` whose first item is a
+  `ConditionCheck` that the session still has the time and court being copied. Otherwise a join that
+  read the session before a reschedule and wrote after its fan-out ran would keep the old copies
+  forever. Failure surfaces as `ConcurrentUpdateError` (409); the player retries.
+- **Eventual consistency.** Between the host's save and the queue draining, the session and the
+  requests disagree briefly. Business rules (withdraw cutoff, approve) read the session item, so
+  only display and list ordering lag.
+- **Failure.** A message that fails 5 receives goes to `request-copy-sync-dlq` (14-day retention,
+  CloudWatch alarm). A producer that fails for good lands in `session-schedule-changed-dlq`, which
+  only holds stream metadata -- repair with `pnpm --filter server resync-session <sessionId>`.
+  A second alarm fires if the main queue's oldest message waits over 5 minutes (a stuck worker).
+  Runbook: CLAUDE.md, "Rescheduling a session, the fan-out queue, and the DLQs".
+
+### Not yet implemented
+
+- **Court changed** (a court's own name/address edited) -> query the (deferred) court-index for that
+  `court_id` -> every affected session -> its request items.
+- **User changed** (`user_name`, `skill_level`) -> GSI2 for that `user_id` -> every session they
+  host and every request they made.
+
+Both would follow the same shape as above: a producer enqueues one message per affected item, and a
+worker re-reads the source and updates only differing rows.
 
 ---
 
