@@ -1,3 +1,5 @@
+import { WITHDRAW_CUTOFF_HOURS } from "./request.constant";
+
 // Shared with both the frontend's create-session form (client-side guard/UX) and the server's
 // Session domain entity (the actual enforced rule). Keep both sides importing this one value.
 export const MAX_SESSION_HOURS = 6;
@@ -33,3 +35,9 @@ export interface RateLimitRule {
 export const COVER_UPLOAD_LIMIT: RateLimitRule = { limit: 20, windowSeconds: 60 * 60 };
 // Session creation. Also caps how far one account can multiply MAX_COVER_CHANGES_PER_SESSION.
 export const SESSION_CREATE_LIMIT: RateLimitRule = { limit: 10, windowSeconds: 24 * 60 * 60 };
+
+// A session's time and court can be changed only while its start is further away than this, and
+// the new start must be too. Same number as WITHDRAW_CUTOFF_HOURS on purpose: an approved player
+// can't withdraw inside that window, so a move inside it would trap them on a time they never
+// agreed to. Enforced by Session.assertCanReschedule; the frontend reads it to disable the fields.
+export const SCHEDULE_LOCK_HOURS = WITHDRAW_CUTOFF_HOURS;
