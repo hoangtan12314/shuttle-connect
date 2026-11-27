@@ -229,6 +229,8 @@ export const vi = {
   withdrawConfirmBtn: 'Rút yêu cầu',
   toastRejoinCooldown: 'Chưa đến lúc để xin vào lại buổi này.',
   toastRateLimited: 'Quá nhiều yêu cầu -- vui lòng thử lại sau.',
+  toastConcurrentUpdate:
+    'Dữ liệu vừa thay đổi trong lúc bạn lưu. Vui lòng thử lại.',
   authPromptTitle: 'Vui lòng đăng ký hoặc đăng nhập để sử dụng chức năng này.',
 
   pendingT: 'Đang chờ host duyệt',
