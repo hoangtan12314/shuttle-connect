@@ -470,9 +470,16 @@ export class RequestRepositoryDynamoDB implements RequestRepository {
     } catch (err) {
       if (err instanceof TransactionCanceledException) {
         // CancellationReasons is index-aligned with TransactItems: [0] is the session check, [1]
-        // is the duplicate/rejoin condition on the request row.
-        const sessionMoved = err.CancellationReasons?.[0]?.Code === 'ConditionalCheckFailed';
-        throw sessionMoved ? new ConcurrentUpdateError() : new DuplicateRequestError();
+        // is the duplicate/rejoin condition on the request row. A transaction can also be
+        // cancelled for reasons that are neither (TransactionConflict when a host write hits the
+        // session item at the same instant, throttling), so match on the code, not the position.
+        const [sessionCode, requestCode] = (err.CancellationReasons ?? []).map((r) => r.Code);
+        if (sessionCode === 'ConditionalCheckFailed') throw new ConcurrentUpdateError();
+        // Ahead of the conflict check: the row definitely exists, so a retry couldn't succeed.
+        if (requestCode === 'ConditionalCheckFailed') throw new DuplicateRequestError();
+        if (sessionCode === 'TransactionConflict' || requestCode === 'TransactionConflict') {
+          throw new ConcurrentUpdateError();
+        }
       }
       throw err;
     }
