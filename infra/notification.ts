@@ -9,7 +9,7 @@ import { mediaCdn } from "./storage";
 // it only appears post-deploy. So this function gets its own esbuild config: the DynamoDB
 // clients stay external (genuinely provided by the runtime, same as every other Lambda here),
 // util-dynamodb gets bundled into the zip instead.
-const streamEsbuildConfig = {
+export const streamEsbuildConfig = {
   esbuild: {
     external: [
       "@aws-sdk/client-dynamodb",
@@ -26,7 +26,7 @@ const streamEsbuildConfig = {
 // failing batch is just silently dropped (the 2026-10-25 bug). With every request-lifecycle
 // action now flowing through this one Lambda, a crash would otherwise lose all of them, not
 // just withdrawals. Free at this project's scale (SQS's 1M-requests/month free tier).
-const requestStatusChangedDlq = new sst.aws.Queue("request-status-changed-dlq");
+export const requestStatusChangedDlq = new sst.aws.Queue("request-status-changed-dlq");
 
 // Notifies the right person about every step of a join request -- the host when someone
 // joins/rejoins or withdraws, the player when the host approves or rejects (host undoing a
