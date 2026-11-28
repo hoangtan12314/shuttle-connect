@@ -94,7 +94,7 @@ Once the user gives the go-ahead:
 
 ## 6. Update the handoff doc
 
-Update `/Users/admin/.claude/plans/warm-scribbling-parnas.md`'s "START HERE" section: mark this
+Update `~/.claude/plans/warm-scribbling-parnas.md`'s "START HERE" section: mark this
 step done with its commit hashes, move it out of "Next steps," and note anything the step
 surfaced (new debt items, open questions, follow-ups) in the right section.
 

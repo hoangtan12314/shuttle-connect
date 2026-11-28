@@ -71,3 +71,11 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 sample-ui-images
 # Lab script state (cached login tokens, resource ids)
 .fanout-lab/
+
+# Local Bruno environment (holds your stage ids; copy dev.example.bru)
+bruno/environments/dev.bru
+# Your own court list; court.sample.json shows the format
+packages/server/seed_data/court.json
+# Third-party AI skills installed locally
+.agents/
+skills-lock.json

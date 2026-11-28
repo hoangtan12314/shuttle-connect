@@ -25,7 +25,7 @@ bru run --env dev
 | Env | Use |
 |---|---|
 | `local` | `http://localhost:3000` -- the Nest server from `main.ts` (AppModule, all four modules) |
-| `dev` | The deployed API Gateway stage. **Paste your URL into `environments/dev.bru` first.** |
+| `dev` | The deployed API Gateway stage. **Copy `environments/dev.example.bru` to `environments/dev.bru` (git-ignored) and paste your URL in first.** |
 
 Get the deployed URL from the `sst dev` / `sst deploy` output (`shuttle-connect-api`).
 
@@ -78,8 +78,9 @@ request needs a *different* person than whoever hosted it:
      --username player@example.com --password 'Test1234!' --permanent
    ```
    Get `userPoolId` from the `sst dev`/`sst deploy` output.
-2. Fill in `cognitoClientId`, `testEmail`, `testEmail2` and `awsRegion` in
-   `environments/dev.bru`.
+2. Copy `environments/dev.example.bru` to `environments/dev.bru`, then fill in `baseUrl`,
+   `cognitoClientId`, `testEmail`, `testEmail2` and `awsRegion`. Bruno saves ids and tokens into this
+   file as you run requests, which is why it isn't tracked.
 3. Create `bruno/.env` (git-ignored) with `TEST_PASSWORD=Test1234!` -- one password for
    both users, see the file already there for the exact format. The password never enters
    a committed `.bru` file.

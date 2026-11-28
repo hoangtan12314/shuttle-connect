@@ -4,10 +4,11 @@ One sentence to hold onto: **a request's status changes in DynamoDB → the tabl
 notices → one Lambda classifies what happened → it writes (or deletes) a row in the right
 person's notification list → the frontend polls for it and shows a bell badge.**
 
-Everything below is that sentence, zoomed in. See `DATABASE_DESIGN.md` §5 for the data model
-these names write to, and `please-check-the-newly-velvet-waffle.md` /
-`drifting-doodling-rocket.md` for the plans that introduced this in two passes (withdrawal-only,
-then generalized to every status transition).
+Everything below is that sentence, zoomed in. See `DATABASE_DESIGN.md` §5 for the data model these
+names write to.
+
+A second source of notifications, `SESSION_RESCHEDULED`, comes from the queue worker that re-syncs
+join requests after a host moves a session: see *Denormalization* in `DATABASE_DESIGN.md`.
 
 ## The flow
 
@@ -77,6 +78,6 @@ two DI modules:
   so it never needs to prove who's asking.
 - **The HTTP side** only ever *reads or marks-read* — a real person is asking, so it needs auth.
 
-Confusing the two (as happened once — see the module-split bug in the session history) means
+Confusing the two means
 the stream Lambda ends up pulling in auth machinery it has no `link` to, and crashes on every
 cold start before processing a single record.

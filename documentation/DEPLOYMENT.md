@@ -23,7 +23,8 @@ Two things only work on a second pass, so the first deploy runs from a laptop on
 5. **Second pass:**
    `SITE_URL=<web url> ALERT_EMAIL=<address> pnpm run sst:deploy --stage production`
 6. Click the confirmation link in the AWS email, otherwise alarms reach nobody.
-7. Courts (production has no create route, and starts empty):
+7. Courts (production has no create route, and starts empty). `seed_data/court.json` is your own,
+   git-ignored list in the format of `court.sample.json`:
    ```bash
    npx sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json --dry-run
    npx sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json

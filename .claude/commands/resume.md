@@ -8,7 +8,7 @@ context from files, not from guesses.
 
 ## 1. Read the handoff (don't read the whole file)
 
-`/Users/admin/.claude/plans/warm-scribbling-parnas.md` is ~900 lines. Read only the top section,
+`~/.claude/plans/warm-scribbling-parnas.md` is ~900 lines. Read only the top section,
 "▶ START HERE" -- from line 1 down to the line before `## Context` (find it with
 `grep -n '^## Context' <file>`, then Read with a `limit`). Within it, focus on: *Where things
 stand*, the newest dated section under it, *Next steps (in order)*, *Key decisions* (don't

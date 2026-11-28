@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Shuttle Connect — a badminton session-booking app. pnpm workspace monorepo with a NestJS backend deployed to AWS Lambda via SST (ion/v3) with Cognito for authentication, a React 19 + Vite frontend using Feature-Sliced Design (scaffolded, business logic not yet written — see the frontend section below), and a shared types package. Infra (`infra/`, `sst.config.ts`) lives at the repo root, not inside a package.
+Shuttle Connect — a badminton session-booking app. pnpm workspace monorepo with a NestJS backend deployed to AWS Lambda via SST with Cognito for authentication, a React 19 + Vite frontend using Feature-Sliced Design, and a shared types package. Infra (`infra/`, `sst.config.ts`) lives at the repo root, not inside a package.
 
 ```
 packages/
-  frontend/   React 19 + Vite, Feature-Sliced Design — see packages/frontend/README.md for current status
+  frontend/   React 19 + Vite, Feature-Sliced Design — see packages/frontend/README.md
   server/     NestJS, Clean Architecture layout, deployed both as a normal app and as a Lambda
   types/      @shuttle-connect/types — shared request/response contracts + enums, consumed as compiled JS
 infra/        SST resource definitions (Dynamo table, API Gateway, Lambda functions, Cognito user pool, frontend static site)
@@ -33,14 +33,14 @@ pnpm run sst:deploy         # builds types, then `sst deploy`
 pnpm run sst:remove         # `sst remove`
 
 pnpm run seed               # 10 random test sessions on your personal stage (--dry-run to preview)
-pnpm run seed:courts        # load seed_data/court.json into your personal stage (--dry-run to preview)
+pnpm run seed:courts        # load your git-ignored seed_data/court.json (see court.sample.json); --dry-run to preview
 ```
 
 Inside `packages/frontend`:
 ```bash
 pnpm run dev                # vite (no SST bindings needed to boot, unlike the server)
 pnpm run build              # tsc -b && vite build
-pnpm run lint                # eslint . — code-quality gate, part of normal CI
+pnpm run lint                # eslint . — not in CI yet (known findings)
 pnpm run lint:fsd            # steiger ./src — Feature-Sliced Design architecture linter, separate
                               #   from `lint` on purpose (see the FSD section below)
 pnpm run test                # vitest run (MSW-backed; passWithNoTests while the suite is still empty)
@@ -54,8 +54,7 @@ Inside `packages/server`:
 ```bash
 pnpm run start:dev          # nest start --watch (only if @shuttle-connect/types is already built)
 pnpm run build              # nest build -> dist/ (not what actually runs in Lambda, see below)
-pnpm test                   # jest unit tests (src/**/*.spec.ts) — none exist yet
-pnpm test:e2e                # jest against test/ — test/app.e2e-spec.ts is stale leftover from the Nest starter (expects a `GET /` route that no longer exists) and will fail
+pnpm test                   # jest unit tests (src/**/*.spec.ts), no AWS needed
 ```
 
 Inside `packages/types`, `pnpm run build` (`tsc -p tsconfig.json`) must be re-run any time its source changes — nothing else watches it automatically.
@@ -78,13 +77,8 @@ Every package that imports something — including `@shuttle-connect/types` and 
 
 ### Frontend: Feature-Sliced Design (FSD)
 
-The frontend is scaffolded (folders, tooling, config all real and verified working) but its
-business-logic files are deliberately **empty placeholders** — each contains one comment naming
-its purpose, left that way on purpose so the architecture is learned by filling them in, not
-generated wholesale. Don't assume a file with content in it means the feature works; check whether
-it's still just a comment. `packages/frontend/README.md` tracks exactly which files are real vs.
-placeholder as of the last session — read it before assuming current state, since this changes
-incrementally across sessions.
+All routes are implemented; `packages/frontend/README.md` lists the few gaps and the known lint
+findings.
 
 Layers, each only allowed to import from the layers below it (enforced by `steiger`, run via
 `pnpm run lint:fsd`, kept separate from `pnpm run lint` since it's an architecture-completeness
@@ -176,7 +170,7 @@ infrastructure/   DynamoDB repository implementations, NestJS DI modules (ioc/),
 controller/       NestJS controllers, request DTOs (class-validator), the global exception filter
 ```
 
-Vertical slices (controller → use case → repository → DynamoDB) exist for `session` (create, get by id, host-only partial update via `PATCH /sessions/:id`, including rescheduling time/court — `listAll` is a stub that returns `[]`), `court` (create, get by id) and `request` (create only). `user` has an entity, repository and `ResolveCurrentUserUseCase` but no controller. Don't assume full CRUD exists for any of them.
+Vertical slices (controller → use case → repository → DynamoDB) exist for `session` (browse by district, get, create, host-only update via `PATCH /sessions/:id` including time/court, cover upload, my hosted sessions), `court` (list, get, create), `request` (create, mine, host's list, decide/undo, withdraw), `user` (me, update, onboarding) and `notification` (list, mark read). Nothing deletes sessions or courts.
 
 Domain entities follow one consistent shape: private constructor, `static create(props)` (validates and throws domain errors), `static fromPersistence(props)` (no validation, used when rehydrating from storage), and `toJSON()`. Repositories are interfaces defined in `domain/`, bound to a DI token (`Symbol`, e.g. `SESSION_REPOSITORY`) and implemented in `infrastructure/dynamodb/`. When adding a repository method, register any new providers it needs in the relevant `infrastructure/ioc/*.module.ts` — a provider that exists but isn't added to a module's `providers` array fails at DI resolution time (or per-request, for constructor-injected dependencies deeper in the chain), not at compile time.
 
@@ -191,13 +185,13 @@ Two conventions exist because of how the server is bundled, and both fail only *
 
 ### Auth: Cognito user pool + a global `AuthGuard`
 
-Cognito authenticates; the app never handles passwords. `infra/auth.ts` defines the user pool (email sign-in; `name` is a **required** attribute) and a `Web` app client set up for the hosted-UI authorization-code flow (`callbackUrls` → `http://localhost:5173/callback`). Frontend auth code (`features/auth`, `app/providers`) is scaffolded but not yet written — see the FSD section above. Required attributes are immutable once a pool exists — changing them means replacing the pool, which destroys every user and changes every `sub`. Each Lambda links `userPool` and `userPoolClient`, so code reads `Resource['shuttle-connect-user-pool'].id` and `Resource.Web.id`; the `Resource` key is the string passed to the SST constructor / `addClient`, not the exported variable name.
+Cognito authenticates; the app never handles passwords. `infra/auth.ts` defines the user pool (email sign-in; `name` is a **required** attribute) and a `Web` app client set up for the hosted-UI authorization-code flow (callback URLs come from `infra/site.ts`). The frontend side is `features/auth` and `app/providers`. Required attributes are immutable once a pool exists — changing them means replacing the pool, which destroys every user and changes every `sub`. Each Lambda links `userPool` and `userPoolClient`, so code reads `Resource['shuttle-connect-user-pool'].id` and `Resource.Web.id`; the `Resource` key is the string passed to the SST constructor / `addClient`, not the exported variable name.
 
 Flow: the frontend sends the **ID token** as `Authorization: Bearer` — not the access token, because provisioning a user needs `email`/`name`, which access tokens don't carry. `AuthGuard` (`controller/guard/`) verifies it locally with `aws-jwt-verify` (`CognitoTokenVerifierProvider` in `infrastructure/auth/`, which `hydrate()`s the JWKS once at startup). `ResolveCurrentUserUseCase` then maps the Cognito `sub` to an internal user id, creating the user on first sight, and the guard sets `request.user = { id, externalAuthId }`. Controllers read it with `@CurrentUser()`; a route opts out with `@Public()`. A bad token is a 401, but failing to *reach* Cognito (`FetchError`) is deliberately left as a 500 — it's our outage, and a 401 would send the client into a pointless re-login.
 
 Users have two ids on purpose. A user is `USER#<internalId>` (a `randomUUID()`) plus an `AUTH#<cognitoSub>` pointer item (`app_user_id` → internal id), written in one transaction. `user_id` on Session/Request items is meant to be the internal id, so nothing outside the guard depends on Cognito. First-request provisioning can race (two parallel first calls both find no user); the `attribute_not_exists` conditions let exactly one write win, and the loser re-reads with `ConsistentRead: true`.
 
-`SessionModule`, `CourtModule` and `RequestModule` all `imports: [AuthModule]` (Nest dedupes it into one instance), so the guard is live in all three Lambdas. `GET /sessions`, `GET /sessions/:id` and `GET /courts/:id` are `@Public()`; everything else requires a token. Controllers read the caller with `@CurrentUser()` and pass `user.id` through — `SessionController.createSession`, `CreateRequestUseCase.execute(userId, input)` — so the old hardcoded `'1234'`/placeholder-constant ids are gone. Still hardcoded: both repositories' denormalized `user_name` (`session.repository.ts`, `request.repository.ts`) don't yet look up the real caller's name.
+`SessionModule`, `CourtModule` and `RequestModule` all `imports: [AuthModule]` (Nest dedupes it into one instance), so the guard is live in every API Lambda. `GET /sessions`, `GET /sessions/:id`, `GET /courts` and `GET /courts/:id` are `@Public()`; everything else requires a token. Controllers read the caller with `@CurrentUser()` and pass `user.id` through — `SessionController.createSession`, `CreateRequestUseCase.execute(userId, input)` — so the old hardcoded `'1234'`/placeholder-constant ids are gone.
 
 ### Data-model conventions that are easy to break
 
@@ -215,9 +209,9 @@ Users have two ids on purpose. A user is `USER#<internalId>` (a `randomUUID()`) 
 
 Every route is `/api/v1/...`. Two places define this and must agree. On the server, `setGlobalPrefix('api')` plus `enableVersioning({ type: VersioningType.URI, defaultVersion: '1' })` in both `config.lambda.ts` and `main.ts`: Nest builds prefix, then version, then controller path, and controllers carry no version, so they all default to v1. In infra, the `v1(method, path, fn)` helper in `infra/api.ts` prefixes every API Gateway route with `/api/v1`. A route present in one but not the other fails only after deploy (a 404 from the gateway, or the Lambda receiving a path no controller matches). The frontend's `VITE_API_URL` already ends in `/api/v1` (`infra/web.ts`), so client code calls `'/sessions'`, not `'/api/v1/sessions'`; a local `.env.local` must do the same. Bruno environments keep the bare host in `baseUrl`, and `collection.bru` derives `apiUrl = baseUrl + "/api/v1"`, which every request uses. For a future breaking change, add `@Version('2')` to just the changed handlers (they then serve `/api/v2/...`) plus matching gateway routes; everything else stays v1.
 
-### Infra (SST v3 / "ion")
+### Infra (SST, the "ion" generation; see `package.json` for the version)
 
-`sst.config.ts` (repo root) just does `await import("./infra")` in `run()` — every file under `infra/` registers its resources as a module-load side effect via `infra/index.ts`'s barrel export; a resource file not re-exported there never gets deployed. `infra/function.ts` bundles each Lambda straight from server's TypeScript source via esbuild (no `nest build`/`tsc` step involved) and explicitly excludes some packages from the bundle (`@aws-sdk/*`, unused `@nestjs/microservices` and `@nestjs/websockets` subpaths) via `nodejs.esbuild.external`. `infra/database.ts` defines the single DynamoDB table and its 2 GSIs — see `documentation/DATABASE_DESIGN.md` for the full access-pattern rationale; the doc's Streams-based denormalization sync is still design intent, not yet implemented. `infra/auth.ts` defines the Cognito pool and client; its hosted-UI domain prefix (`shuttle-connect-<stage>`) is unique across all AWS accounts, so a first deploy can fail on a name clash. `infra/web.ts` defines the frontend as an `sst.aws.StaticSite`, injecting `VITE_API_URL`/`VITE_COGNITO_*` via `environment` and using `dev.command` so `sst dev` runs the real Vite dev server rather than trying to deploy a static build. `.sst/` is gitignored; `sst-env.d.ts` (generated in every package, auto-injected `Resource` types) is committed for CI — never hand-edit either. **`infra/api.ts` routes by explicit method (`GET /sessions`, `POST /sessions`, ...), never `ANY`.** `sst.aws.ApiGatewayV2`'s `cors` option only auto-answers `OPTIONS` preflight requests when no route explicitly matches `OPTIONS` for that path; an `ANY` (or any route including `OPTIONS` in its method set) swallows the preflight itself and forwards it to the Lambda/`AuthGuard`, which has no `OPTIONS` handler and fails the preflight with a non-2xx status — the browser then reports it as a CORS error even though the actual CORS headers/config are fine. Keep new routes to the specific methods the controller defines.
+`sst.config.ts` (repo root) just does `await import("./infra")` in `run()` — every file under `infra/` registers its resources as a module-load side effect via `infra/index.ts`'s barrel export; a resource file not re-exported there never gets deployed. `infra/function.ts` bundles each Lambda straight from server's TypeScript source via esbuild (no `nest build`/`tsc` step involved) and explicitly excludes some packages from the bundle (`@aws-sdk/*`, unused `@nestjs/microservices` and `@nestjs/websockets` subpaths) via `nodejs.esbuild.external`. `infra/database.ts` defines the single DynamoDB table and its 2 GSIs — see `documentation/DATABASE_DESIGN.md` for the full access-pattern rationale; the session-to-request denormalization sync is implemented, the court and user ones are not. `infra/auth.ts` defines the Cognito pool and client; its hosted-UI domain prefix (`shuttle-connect-<stage>`) is unique across all AWS accounts, so a first deploy can fail on a name clash. `infra/web.ts` defines the frontend as an `sst.aws.StaticSite`, injecting `VITE_API_URL`/`VITE_COGNITO_*` via `environment` and using `dev.command` so `sst dev` runs the real Vite dev server rather than trying to deploy a static build. `.sst/` is gitignored; `sst-env.d.ts` (generated in every package, auto-injected `Resource` types) is committed for CI — never hand-edit either. **`infra/api.ts` routes by explicit method (`GET /sessions`, `POST /sessions`, ...), never `ANY`.** `sst.aws.ApiGatewayV2`'s `cors` option only auto-answers `OPTIONS` preflight requests when no route explicitly matches `OPTIONS` for that path; an `ANY` (or any route including `OPTIONS` in its method set) swallows the preflight itself and forwards it to the Lambda/`AuthGuard`, which has no `OPTIONS` handler and fails the preflight with a non-2xx status — the browser then reports it as a CORS error even though the actual CORS headers/config are fine. Keep new routes to the specific methods the controller defines.
 
 ### Session cover photos: S3 + CloudFront, proxied through the API
 
@@ -316,10 +310,10 @@ again.
 
 **Courts are admin-only**, and the admin role doesn't exist yet. `infra/api.ts` therefore doesn't
 register `POST /courts` on the `production` stage (404). Real courts come from
-`packages/server/seed_data/court.json`:
+`packages/server/seed_data/court.json` (git-ignored; `court.sample.json` shows the format):
 `npx sst shell --stage <stage> -- pnpm --filter server seed-courts seed_data/court.json --dry-run`,
 then without `--dry-run`. Safe to re-run (existing names per district are skipped); there is no
-delete endpoint. A spec validates the file, so a bad edit fails the tests. A court in a district that
+delete endpoint. A spec validates the sample file; the script validates yours before writing. A court in a district that
 isn't in the `Area` enum needs the enum, `CITY_AREAS` and the frontend's `areaNames` extended.
 
 **Test sessions (dev stages only):**
