@@ -1,4 +1,5 @@
 import { sessionFunction, courtFunction, requestFunction, userFunction } from "./function";
+import { siteOrigins } from "./site";
 
 // One path for both the route registration and its routeSettings entry, so the throttle can't
 // silently stop applying because the two strings drifted apart. Route keys include the /api/v1
@@ -10,7 +11,7 @@ const COVER_PATH = "/sessions/{id}/cover";
 export const api = new sst.aws.ApiGatewayV2("shuttle-connect-api", {
   cors: {
     allowMethods: ["*"],
-    allowOrigins: ["http://localhost:5173"],
+    allowOrigins: siteOrigins,
   },
   transform: {
     // A global circuit breaker, not per-user fairness (HTTP APIs can't attach WAF directly for
@@ -63,7 +64,10 @@ v1("GET", "/sessions/{proxy+}", sessionFunction);
 v1("PATCH", COVER_PATH, sessionFunction);
 v1("PATCH", "/sessions/{proxy+}", sessionFunction);
 v1("GET", "/courts", courtFunction);
-v1("POST", "/courts", courtFunction);
+// Courts are admin-only, and there is no admin role yet (a later milestone). Until then production has
+// no way in at all -- API Gateway answers 404 -- and courts come from `seed-courts`. When the admin
+// guard exists, register this everywhere again.
+if ($app.stage !== "production") v1("POST", "/courts", courtFunction);
 v1("GET", "/courts/{proxy+}", courtFunction);
 v1("POST", "/requests", requestFunction);
 v1("GET", "/requests/{proxy+}", requestFunction);
