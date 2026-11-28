@@ -24,13 +24,10 @@ export const api = new sst.aws.ApiGatewayV2("shuttle-connect-api", {
         throttlingRateLimit: 50,
         throttlingBurstLimit: 100,
       },
-      // TEMPORARILY DISABLED for the first deploy of the PATCH /sessions/{id}/cover route.
-      // new sst.aws.ApiGatewayV2(...) creates the Stage resource (routeSettings included)
-      // synchronously inside its own constructor, before any api.route(...) call below has run --
-      // so on a brand-new route, AWS rejects the Stage update with "Unable to find Route by key"
-      // (confirmed: this exact failure, 2026-11-12). Fix: deploy once with this block commented
-      // out so the route exists, then uncomment and deploy again -- by then the route is already
-      // real, so the Stage update finds it. Re-enable right after that second deploy succeeds.
+      // On a NEW stage this block fails the first deploy with "Unable to find Route by key": the Stage
+      // (routeSettings included) is created in this constructor, before any api.route() below has run.
+      // Comment `routeSettings` out for that first deploy, then restore it and deploy again
+      // (documentation/DEPLOYMENT.md).
       //
       // Its own, much tighter throttle for cover uploads. The per-user limit in the app
       // (RateLimiter, 20/hour) can't help here: it runs inside the Lambda, after API Gateway, so a
