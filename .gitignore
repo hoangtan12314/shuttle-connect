@@ -6,7 +6,6 @@ packages/frontend/GLOSSARY.md
 
 # sst
 .sst
-sst-env.d.ts
 
 # Build output
 dist
@@ -24,6 +23,9 @@ lerna-debug.log*
 
 # Env files
 .env
+# Per-stage files SST loads (.env.production, ...) hold the same kind of values
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local

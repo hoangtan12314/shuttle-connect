@@ -217,7 +217,7 @@ Every route is `/api/v1/...`. Two places define this and must agree. On the serv
 
 ### Infra (SST v3 / "ion")
 
-`sst.config.ts` (repo root) just does `await import("./infra")` in `run()` — every file under `infra/` registers its resources as a module-load side effect via `infra/index.ts`'s barrel export; a resource file not re-exported there never gets deployed. `infra/function.ts` bundles each Lambda straight from server's TypeScript source via esbuild (no `nest build`/`tsc` step involved) and explicitly excludes some packages from the bundle (`@aws-sdk/*`, unused `@nestjs/microservices` and `@nestjs/websockets` subpaths) via `nodejs.esbuild.external`. `infra/database.ts` defines the single DynamoDB table and its 2 GSIs — see `documentation/DATABASE_DESIGN.md` for the full access-pattern rationale; the doc's Streams-based denormalization sync is still design intent, not yet implemented. `infra/auth.ts` defines the Cognito pool and client; its hosted-UI domain prefix (`shuttle-connect-<stage>`) is unique across all AWS accounts, so a first deploy can fail on a name clash. `infra/web.ts` defines the frontend as an `sst.aws.StaticSite`, injecting `VITE_API_URL`/`VITE_COGNITO_*` via `environment` and using `dev.command` so `sst dev` runs the real Vite dev server rather than trying to deploy a static build. `.sst/` and `sst-env.d.ts` (generated in every package, auto-injected `Resource` types) are gitignored — never hand-edit them. **`infra/api.ts` routes by explicit method (`GET /sessions`, `POST /sessions`, ...), never `ANY`.** `sst.aws.ApiGatewayV2`'s `cors` option only auto-answers `OPTIONS` preflight requests when no route explicitly matches `OPTIONS` for that path; an `ANY` (or any route including `OPTIONS` in its method set) swallows the preflight itself and forwards it to the Lambda/`AuthGuard`, which has no `OPTIONS` handler and fails the preflight with a non-2xx status — the browser then reports it as a CORS error even though the actual CORS headers/config are fine. Keep new routes to the specific methods the controller defines.
+`sst.config.ts` (repo root) just does `await import("./infra")` in `run()` — every file under `infra/` registers its resources as a module-load side effect via `infra/index.ts`'s barrel export; a resource file not re-exported there never gets deployed. `infra/function.ts` bundles each Lambda straight from server's TypeScript source via esbuild (no `nest build`/`tsc` step involved) and explicitly excludes some packages from the bundle (`@aws-sdk/*`, unused `@nestjs/microservices` and `@nestjs/websockets` subpaths) via `nodejs.esbuild.external`. `infra/database.ts` defines the single DynamoDB table and its 2 GSIs — see `documentation/DATABASE_DESIGN.md` for the full access-pattern rationale; the doc's Streams-based denormalization sync is still design intent, not yet implemented. `infra/auth.ts` defines the Cognito pool and client; its hosted-UI domain prefix (`shuttle-connect-<stage>`) is unique across all AWS accounts, so a first deploy can fail on a name clash. `infra/web.ts` defines the frontend as an `sst.aws.StaticSite`, injecting `VITE_API_URL`/`VITE_COGNITO_*` via `environment` and using `dev.command` so `sst dev` runs the real Vite dev server rather than trying to deploy a static build. `.sst/` is gitignored; `sst-env.d.ts` (generated in every package, auto-injected `Resource` types) is committed for CI — never hand-edit either. **`infra/api.ts` routes by explicit method (`GET /sessions`, `POST /sessions`, ...), never `ANY`.** `sst.aws.ApiGatewayV2`'s `cors` option only auto-answers `OPTIONS` preflight requests when no route explicitly matches `OPTIONS` for that path; an `ANY` (or any route including `OPTIONS` in its method set) swallows the preflight itself and forwards it to the Lambda/`AuthGuard`, which has no `OPTIONS` handler and fails the preflight with a non-2xx status — the browser then reports it as a CORS error even though the actual CORS headers/config are fine. Keep new routes to the specific methods the controller defines.
 
 ### Session cover photos: S3 + CloudFront, proxied through the API
 
@@ -333,6 +333,16 @@ repository, so the daily creation limit doesn't apply, and it refuses to run on 
 imports reach `Resource` would fail to load. `packages/server/src/__mocks__/sst.ts` is a manual mock
 Jest applies automatically: every `Resource['<name>']` resolves to
 `{ name: 'test-<name>', url: 'https://<name>.test' }`.
+
+### Branches, CI and deploys
+
+Work happens on `dev`; production is released from `main` by pull request. `.github/workflows/ci.yml`
+type-checks, tests and builds every push and PR on both. `deploy-production.yml` is manual (button on
+`main`). Setup and the first deploy: `documentation/DEPLOYMENT.md`.
+
+The `sst-env.d.ts` files are SST-generated **but committed**: server type checking needs them and CI
+has no AWS access to generate them. When `sst dev`/`deploy` changes them (a new resource or link),
+commit that together with the infra change.
 
 ### Commit convention
 

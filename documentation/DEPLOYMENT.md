@@ -1,0 +1,98 @@
+# Deployment
+
+## Branch flow
+
+```
+work on dev  ->  push  ->  CI
+                  |
+        pull request  ->  main  ->  Actions tab: "Deploy production" (manual)
+```
+
+`first-dp` is a personal dev stage (`pnpm run sst:dev`). There is no shared cloud dev stage.
+
+## First production deploy (by hand, once)
+
+Two things only work on a second pass, so the first deploy runs from a laptop on up-to-date `main`.
+
+1. `aws sso login --profile shuttle-connect`, then `pnpm install`.
+2. In `infra/api.ts`, comment out the `routeSettings` block. On a new stage API Gateway rejects the
+   route throttle before the route exists ("Unable to find Route by key").
+3. **First pass:** `ALERT_EMAIL=<address> pnpm run sst:deploy --stage production`.
+   A warning that `SITE_URL` is unset is expected: login doesn't work yet. Copy the printed `web` URL.
+4. Restore the `routeSettings` block (`git checkout infra/api.ts`).
+5. **Second pass:**
+   `SITE_URL=<web url> ALERT_EMAIL=<address> pnpm run sst:deploy --stage production`
+6. Click the confirmation link in the AWS email, otherwise alarms reach nobody.
+7. Courts (production has no create route, and starts empty):
+   ```bash
+   npx sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json --dry-run
+   npx sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json
+   ```
+   There is no delete endpoint, so read the dry run first. Don't use `pnpm run seed:courts
+   --stage ...`: the flag would go to the script, and it would run on your own stage.
+8. On the site: sign up, create a session, join it with a second account, approve, reschedule.
+
+Production resources are retained and protected (`sst.config.ts`). The Cognito domain prefix
+`shuttle-connect-production` must be unique across AWS. Required Cognito attributes can't be changed
+later without replacing the user pool.
+
+## Set up GitHub deploys (once)
+
+These change security settings in AWS and GitHub, so they are done by the account owner.
+
+### 1. AWS: let GitHub assume a role
+
+IAM -> Identity providers -> add an OpenID Connect provider:
+URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`.
+
+Create a role with this trust policy (replace `<ACCOUNT_ID>`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:hoangtan12314/shuttle-connect:environment:production"
+        }
+      }
+    }
+  ]
+}
+```
+
+SST creates many kinds of resources, including IAM roles, so the role usually needs
+`AdministratorAccess`. The `sub` condition is what protects it: only a job in this repository's
+`production` environment can use it. Never widen it with a wildcard. If AWS refuses to assume the
+role, compare the `sub` GitHub actually sends (shown in CloudTrail) with the value above.
+
+### 2. GitHub: the `production` environment
+
+Settings -> Environments -> `production`:
+
+- Deployment branches: `main` only.
+- Required reviewers: add yourself, if your plan offers it.
+- Variables: `AWS_DEPLOY_ROLE_ARN` (the role above), `SITE_URL` (the production `web` URL).
+- Secret: `ALERT_EMAIL`.
+
+Create it **before** running the workflow: GitHub creates a missing environment automatically, with
+no protection rules.
+
+### 3. GitHub: protect `main`
+
+Settings -> Branches (or Rulesets): require a pull request, and require the status check `checks`.
+
+## Everyday release
+
+1. Merge `dev` into `main` through a pull request with green checks.
+2. Actions -> **Deploy production** -> Run workflow on `main`.
+
+The button appears only once the workflow file is on `main`. A deploy that dies midway can leave the
+stage locked; `npx sst unlock --stage production` clears it after you're sure nothing is running.

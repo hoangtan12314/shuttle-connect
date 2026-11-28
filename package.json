@@ -2,6 +2,7 @@
   "name": "shuttle-connect",
   "version": "0.0.0",
   "private": true,
+  "packageManager": "pnpm@12.3.4",
   "scripts": {
     "build:types": "pnpm --filter @shuttle-connect/types build",
     "dev:frontend": "pnpm run build:types && pnpm --filter frontend dev",

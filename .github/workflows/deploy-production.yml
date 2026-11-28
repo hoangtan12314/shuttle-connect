@@ -1,0 +1,69 @@
+# Production deploy, started by hand from the Actions tab. Not for the FIRST deploy of the stage --
+# that one is done from a laptop (see documentation/DEPLOYMENT.md).
+# To deploy automatically on merge later, add `push: { branches: [main] }` under `on`.
+name: Deploy production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel one midway: a half-applied deploy can leave SST's state locked.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Holds the variables and secret below, and any required-reviewer rule. The AWS role trusts only
+    # this environment.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # to request the OIDC token AWS exchanges for temporary credentials
+    env:
+      HUSKY: 0
+      SITE_URL: ${{ vars.SITE_URL }}
+      ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+    steps:
+      # Deploying without these "works" but silently breaks things: no SITE_URL means nobody can log
+      # in, no ALERT_EMAIL removes the alarm subscription.
+      - name: Require deploy settings
+        env:
+          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          missing=0
+          for name in SITE_URL ALERT_EMAIL ROLE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name is empty. Set it on the 'production' environment."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-southeast-1
+
+      - run: pnpm run sst:deploy --stage production
