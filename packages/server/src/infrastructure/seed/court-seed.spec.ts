@@ -25,8 +25,9 @@ function setup(existing: string[] = []) {
 }
 
 describe('parseCourtSeed', () => {
-  it('accepts the committed seed file', async () => {
-    const file = join(__dirname, '../../../seed_data/court.json');
+  it('accepts the committed sample file', async () => {
+    // court.json, the real list, is git-ignored, so only the sample exists in a fresh checkout.
+    const file = join(__dirname, '../../../seed_data/court.sample.json');
     const courts = await parseCourtSeed(JSON.parse(readFileSync(file, 'utf8')));
     expect(courts.length).toBeGreaterThan(0);
   });

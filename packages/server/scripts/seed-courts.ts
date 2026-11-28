@@ -4,7 +4,8 @@
 //   npx sst shell --stage <stage> -- pnpm --filter server seed-courts seed_data/court.json [--dry-run]
 //
 // Run it with --dry-run first. There is no endpoint to delete a court.
-import { readFileSync } from 'fs';
+// seed_data/court.json is your own, git-ignored list; court.sample.json shows the format.
+import { existsSync, readFileSync } from 'fs';
 import { NestFactory } from '@nestjs/core';
 import { CourtModule } from '../src/infrastructure/ioc/court.module';
 import { parseCourtSeed, seedCourts } from '../src/infrastructure/seed/court-seed';
@@ -16,6 +17,12 @@ async function main(): Promise<void> {
   const file = args.find((arg) => !arg.startsWith('--'));
   if (!file) {
     console.error('Usage: seed-courts <file.json> [--dry-run]');
+    process.exit(1);
+  }
+  if (!existsSync(file)) {
+    console.error(
+      `${file} not found. The real court list isn't in git: copy seed_data/court.sample.json to it, or pass the sample's path.`,
+    );
     process.exit(1);
   }
   const dryRun = args.includes('--dry-run');

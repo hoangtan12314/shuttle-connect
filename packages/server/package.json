@@ -17,7 +17,6 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json",
     "resync-session": "ts-node --transpile-only scripts/resync-session.ts",
     "seed-courts": "ts-node --transpile-only scripts/seed-courts.ts",
     "seed-sessions": "ts-node --transpile-only scripts/seed-sessions.ts"
