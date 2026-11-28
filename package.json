@@ -7,6 +7,8 @@
     "dev:frontend": "pnpm run build:types && pnpm --filter frontend dev",
     "dev:server": "pnpm run build:types && pnpm --filter server start:dev",
     "build:frontend": "pnpm run build:types && pnpm --filter frontend build",
+    "seed": "pnpm run build:types && sst shell -- pnpm --filter server seed-sessions",
+    "seed:courts": "pnpm run build:types && sst shell -- pnpm --filter server seed-courts seed_data/court.json",
     "sst:dev": "pnpm run build:types && sst dev",
     "sst:deploy": "pnpm run build:types && sst deploy",
     "sst:remove": "sst remove",

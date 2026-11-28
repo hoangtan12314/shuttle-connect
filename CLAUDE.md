@@ -31,6 +31,9 @@ pnpm run build:frontend     # builds types, then frontend production build
 pnpm run sst:dev            # builds types, then `sst dev` (Live Lambda dev mode against real AWS resources)
 pnpm run sst:deploy         # builds types, then `sst deploy`
 pnpm run sst:remove         # `sst remove`
+
+pnpm run seed               # 10 random test sessions on your personal stage (--dry-run to preview)
+pnpm run seed:courts        # load seed_data/court.json into your personal stage (--dry-run to preview)
 ```
 
 Inside `packages/frontend`:
@@ -301,6 +304,30 @@ over 5 minutes (a stuck or throttled worker).
 
 Alert emails: set `ALERT_EMAIL=<address>` when running `sst deploy`; SNS sends a confirmation link
 that has to be clicked once. Unset, the alarms still exist but nobody is emailed.
+
+### Site address, courts and production
+
+**`SITE_URL`** (`infra/site.ts`) is the one place that says where the frontend lives; API CORS, the
+Cognito callback/logout URLs and the frontend's redirect URI all come from it. Set it like
+`ALERT_EMAIL` (command line or the git-ignored `.env` / `.env.<stage>`). Non-production stages always
+allow `http://localhost:5173` too; production allows only `SITE_URL`. The first production deploy has
+no URL yet: it warns and login doesn't work, so copy the printed `web` URL into `SITE_URL` and deploy
+again.
+
+**Courts are admin-only**, and the admin role doesn't exist yet. `infra/api.ts` therefore doesn't
+register `POST /courts` on the `production` stage (404). Real courts come from
+`packages/server/seed_data/court.json`:
+`npx sst shell --stage <stage> -- pnpm --filter server seed-courts seed_data/court.json --dry-run`,
+then without `--dry-run`. Safe to re-run (existing names per district are skipped); there is no
+delete endpoint. A spec validates the file, so a bad edit fails the tests. A court in a district that
+isn't in the `Area` enum needs the enum, `CITY_AREAS` and the frontend's `areaNames` extended.
+
+**Test sessions (dev stages only):**
+`pnpm run seed [--dry-run]` (your personal stage; for another one use
+`npx sst shell --stage <stage> -- pnpm --filter server seed-sessions`) adds 10 random
+open sessions over today and the next 6 days (Vietnam time), spread over seeded courts and onboarded
+users; `--district <Area>` and `--host <userId>` narrow it. It writes through the entity and
+repository, so the daily creation limit doesn't apply, and it refuses to run on `production`.
 
 **Jest and `sst`:** the `sst` package is ESM-only and ts-jest emits CommonJS, so any spec whose
 imports reach `Resource` would fail to load. `packages/server/src/__mocks__/sst.ts` is a manual mock
