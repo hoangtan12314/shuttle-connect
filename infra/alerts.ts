@@ -1,5 +1,6 @@
 import { requestStatusChangedDlq } from "./notification";
 import {
+  fanoutPollingPaused,
   requestCopySyncDlq,
   requestCopySyncQueue,
   sessionScheduleChangedDlq,
@@ -27,6 +28,7 @@ function sqsAlarm(
   metricName: string,
   threshold: number,
   description: string,
+  actionsEnabled = true,
 ) {
   new aws.cloudwatch.MetricAlarm(name, {
     alarmDescription: description,
@@ -41,6 +43,7 @@ function sqsAlarm(
     // SQS publishes no datapoints for an idle empty queue; that's healthy, not "unknown".
     treatMissingData: "notBreaching",
     alarmActions: [opsAlerts.arn],
+    actionsEnabled,
   });
 }
 
@@ -65,4 +68,6 @@ sqsAlarm(
   "ApproximateAgeOfOldestMessage",
   300,
   "request-copy-sync's oldest message has waited over 5 minutes: the worker is stuck or throttled.",
+  // Messages are expected to wait while polling is paused (infra/fanout.ts), so don't email then.
+  !fanoutPollingPaused,
 );

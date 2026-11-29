@@ -25,6 +25,19 @@ export const requestCopySyncDlq = new sst.aws.Queue("request-copy-sync-dlq", {
 
 const WORKER_TIMEOUT_SECONDS = 60;
 
+// Lambda polls the queue around the clock, even when it is empty, and each poll is a billed SQS
+// request. `FANOUT_POLLING=off` (command line or the git-ignored .env) pauses that on a dev stage;
+// the next deploy without it resumes. While paused, reschedules are not copied to join requests and
+// nobody is told: messages wait in the queue until it expires them. Ignored on production.
+export const fanoutPollingPaused =
+  $app.stage !== "production" && process.env.FANOUT_POLLING === "off";
+
+if (fanoutPollingPaused) {
+  console.warn(
+    "FANOUT_POLLING=off: reschedules will queue up and not be processed on this stage.",
+  );
+}
+
 export const requestCopySyncQueue = new sst.aws.Queue("request-copy-sync", {
   // AWS's guidance for a Lambda consumer is a visibility timeout of at least 6x the function
   // timeout: otherwise a message still being processed (or throttled) becomes visible and a second
@@ -53,6 +66,10 @@ requestCopySyncQueue.subscribe(
       // partialResponses: the handler reports only the messages that failed, so SQS retries just
       // those instead of the whole batch of 10.
       partialResponses: true,
+    },
+    transform: {
+      // Always set, so removing FANOUT_POLLING turns the trigger back on.
+      eventSourceMapping: { enabled: !fanoutPollingPaused },
     },
   },
 );
