@@ -296,6 +296,14 @@ Three DLQs, each with a CloudWatch alarm (`infra/alerts.ts`), and they are **not
 A separate alarm, `request-copy-sync-stuck`, fires when the main queue's oldest message has waited
 over 5 minutes (a stuck or throttled worker).
 
+**Pausing the queue poller (dev stages).** An idle queue still costs SQS requests, because Lambda
+polls it constantly. `FANOUT_POLLING=off` (command line or `.env`), then restart `sst dev` or
+redeploy, disables the trigger (give it a couple of minutes: a poller can still take a message just
+after AWS reports Disabled); remove it and redeploy to resume. While paused, reschedules don't
+reach join requests, no `SESSION_RESCHEDULED` is sent, `scripts/fanout-lab.sh` can't pass, and the
+stuck-queue alarm stays quiet. Turn it back on before the queue's retention runs out, or repair the
+session with `resync-session`. Production ignores the variable.
+
 Alert emails: set `ALERT_EMAIL=<address>` when running `sst deploy`; SNS sends a confirmation link
 that has to be clicked once. Unset, the alarms still exist but nobody is emailed.
 
