@@ -6,7 +6,6 @@ packages/frontend/GLOSSARY.md
 
 # sst
 .sst
-sst-env.d.ts
 
 # Build output
 dist
@@ -24,6 +23,9 @@ lerna-debug.log*
 
 # Env files
 .env
+# Per-stage files SST loads (.env.production, ...) hold the same kind of values
+.env.*
+!.env.example
 .env.local
 .env.development.local
 .env.test.local
@@ -69,3 +71,11 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 sample-ui-images
 # Lab script state (cached login tokens, resource ids)
 .fanout-lab/
+
+# Local Bruno environment (holds your stage ids; copy dev.example.bru)
+bruno/environments/dev.bru
+# Your own court list; court.sample.json shows the format
+packages/server/seed_data/court.json
+# Third-party AI skills installed locally
+.agents/
+skills-lock.json

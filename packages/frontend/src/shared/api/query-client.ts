@@ -22,6 +22,7 @@ const TRANSLATED_ERROR_CODES = {
   [ErrorCode.COVER_CHANGE_LIMIT_REACHED]: 'toastCoverLimitReached',
   [ErrorCode.SESSION_NOT_EDITABLE]: 'notEditableT',
   [ErrorCode.SCHEDULE_LOCKED]: 'scheduleLockedT',
+  [ErrorCode.CONCURRENT_UPDATE]: 'toastConcurrentUpdate',
 } as const;
 
 function errorMessage(error: unknown): string {

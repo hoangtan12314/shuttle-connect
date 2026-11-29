@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { userPool, userPoolClient } from "./auth";
+import { frontendOrigin } from "./site";
 
 // Vite reads VITE_* at build/dev time (import.meta.env) -- see
 // packages/frontend/src/shared/config/env.ts. `dev.command` makes
@@ -22,6 +23,6 @@ export const web = new sst.aws.StaticSite("shuttle-connect-web", {
     // undefined in practice -- the type is just general-case (domain is optional on the
     // underlying component).
     VITE_COGNITO_DOMAIN: userPool.domainUrl!,
-    VITE_COGNITO_REDIRECT_URI: "http://localhost:5173/callback",
+    VITE_COGNITO_REDIRECT_URI: `${frontendOrigin}/callback`,
   },
 });

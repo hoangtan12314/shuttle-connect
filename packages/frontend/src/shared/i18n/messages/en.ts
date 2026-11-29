@@ -202,6 +202,8 @@ export const en = {
   withdrawConfirmBtn: 'Withdraw',
   toastRejoinCooldown: 'Too soon to rejoin this session.',
   toastRateLimited: 'Too many requests -- please slow down and try again.',
+  toastConcurrentUpdate:
+    'This changed while you were saving. Please try again.',
   authPromptTitle: 'Please register or login to use this feature.',
 
   pendingT: 'Waiting for the host',

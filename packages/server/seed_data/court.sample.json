@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Sample Court Alpha",
+    "address": "1 Example Street, District 10",
+    "city": "HCM",
+    "district": "HCM_DISTRICT_10",
+    "latitude": 10.773,
+    "longitude": 106.667
+  },
+  {
+    "name": "Sample Court Bravo",
+    "address": "2 Example Street, District 10",
+    "city": "HCM",
+    "district": "HCM_DISTRICT_10",
+    "latitude": 10.776,
+    "longitude": 106.669
+  },
+  {
+    "name": "Sample Court Charlie",
+    "address": "3 Example Street, District 1",
+    "city": "HCM",
+    "district": "HCM_DISTRICT_1",
+    "latitude": 10.776,
+    "longitude": 106.7
+  },
+  {
+    "name": "Sample Court Delta",
+    "address": "4 Example Street, Binh Thanh",
+    "city": "HCM",
+    "district": "HCM_BINH_THANH",
+    "latitude": 10.81,
+    "longitude": 106.709
+  },
+  {
+    "name": "Sample Court Echo",
+    "address": "5 Example Street, Tan Binh",
+    "city": "HCM",
+    "district": "HCM_TAN_BINH",
+    "latitude": 10.801,
+    "longitude": 106.652
+  },
+  {
+    "name": "Sample Court Foxtrot",
+    "address": "6 Example Street, Cau Giay",
+    "city": "HN",
+    "district": "HN_CAU_GIAY",
+    "latitude": 21.036,
+    "longitude": 105.79
+  }
+]

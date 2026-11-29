@@ -8,11 +8,16 @@ export enum Area {
   // Ho Chi Minh City
   HCM_DISTRICT_1 = "HCM_DISTRICT_1",
   HCM_DISTRICT_3 = "HCM_DISTRICT_3",
+  HCM_DISTRICT_4 = "HCM_DISTRICT_4",
   HCM_DISTRICT_7 = "HCM_DISTRICT_7",
   HCM_DISTRICT_10 = "HCM_DISTRICT_10",
+  HCM_DISTRICT_11 = "HCM_DISTRICT_11",
+  HCM_BINH_TAN = "HCM_BINH_TAN",
   HCM_BINH_THANH = "HCM_BINH_THANH",
+  HCM_GO_VAP = "HCM_GO_VAP",
   HCM_PHU_NHUAN = "HCM_PHU_NHUAN",
   HCM_TAN_BINH = "HCM_TAN_BINH",
+  HCM_TAN_PHU = "HCM_TAN_PHU",
   HCM_THU_DUC = "HCM_THU_DUC",
   // Hanoi
   HN_BA_DINH = "HN_BA_DINH",
@@ -31,11 +36,16 @@ export const CITY_AREAS: Record<City, Area[]> = {
   [City.HO_CHI_MINH]: [
     Area.HCM_DISTRICT_1,
     Area.HCM_DISTRICT_3,
+    Area.HCM_DISTRICT_4,
     Area.HCM_DISTRICT_7,
     Area.HCM_DISTRICT_10,
+    Area.HCM_DISTRICT_11,
+    Area.HCM_BINH_TAN,
     Area.HCM_BINH_THANH,
+    Area.HCM_GO_VAP,
     Area.HCM_PHU_NHUAN,
     Area.HCM_TAN_BINH,
+    Area.HCM_TAN_PHU,
     Area.HCM_THU_DUC,
   ],
   [City.HANOI]: [

@@ -1,3 +1,5 @@
+import { siteOrigins } from "./site";
+
 export const userPool = new sst.aws.CognitoUserPool(
   "shuttle-connect-user-pool",
   {
@@ -28,8 +30,8 @@ export const userPool = new sst.aws.CognitoUserPool(
 export const userPoolClient = userPool.addClient("Web", {
   transform: {
     client: {
-      callbackUrls: ["http://localhost:5173/callback"],
-      logoutUrls: ["http://localhost:5173"],
+      callbackUrls: siteOrigins.map((origin) => `${origin}/callback`),
+      logoutUrls: siteOrigins,
       allowedOauthFlows: ["code"],
       allowedOauthScopes: ["openid", "email", "profile"],
       allowedOauthFlowsUserPoolClient: true,

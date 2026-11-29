@@ -1,39 +1,13 @@
 # Shuttle Connect — frontend
 
-React 19 + Vite, organized with **Feature-Sliced Design (FSD)**. Scaffold build order (now
-historical — the scaffold is long finished): `/Users/admin/.claude/plans/check-for-the-flow-keen-flask.md`.
-Current work is a UI redesign against a design artifact, tracked at
-`/Users/admin/.claude/plans/warm-scribbling-parnas.md` (both local to this machine, not in the
-repo). Backend API contract: `@shuttle-connect/types` (`packages/types/src`).
+React 19 + Vite, organized with **Feature-Sliced Design (FSD)**. Backend API contract:
+`@shuttle-connect/types` (`packages/types/src`).
 
-## Current status (update this as files go from placeholder to real)
+## Status
 
-Past the initial scaffold now — most of the app is real, working business logic, not placeholder
-comments. `pnpm run build`, `pnpm run lint`, and `pnpm run lint:fsd` all pass clean. Check this
-list before assuming a file is still a stub; it changes incrementally across sessions.
-
-**Real and functional:**
-- `shared/api`, `shared/config`, `shared/i18n` (vi/en), `shared/lib` (formatters), `shared/ui`
-  (shadcn primitives + the app's design tokens — see `app/styles/index.css`)
-- `entities/session`, `entities/request`, `entities/user` (`useMe`, `SkillLevelPicker` —
-  `UserAvatar.tsx` is still a placeholder, nothing currently renders it standalone)
-- `features/auth`, `features/join-session`, `features/decide-request`,
-  `features/filter-sessions`, `features/update-profile`, `features/upload-session-cover`,
-  `features/create-session`, `features/edit-session`
-- `widgets/app-shell`, `widgets/session-browser`, `widgets/host-requests-panel`,
-  `widgets/session-detail`, `widgets/my-sessions-calendar`
-- `pages/browse-sessions`, `pages/session-detail`, `pages/activity`, `pages/profile`,
-  `pages/create-session`, `pages/edit-session`, `pages/manage-session`
-- Routes: `/`, `/sessions/$sessionId`, `/callback`, `/activity`, `/notifications`,
-  `/sessions/new`, `/sessions/$sessionId/manage`, `/sessions/$sessionId/edit`, `/profile` are all
-  real now — no routes left
-  behind a "coming soon" stub.
-
-**Still placeholder (one-line comment, not implemented):**
-- `entities/user/ui/UserAvatar.tsx` only — nothing currently renders it standalone.
-
-No placeholder slices remain. Next up (per the UI-refactor plan's handoff doc): optional polish
-items, not a new slice.
+Every route and slice is implemented, except `entities/user/ui/UserAvatar.tsx`, which nothing renders
+yet. `pnpm run build` passes; the linters have known findings (see *Known rough edges*). There are no
+automated frontend tests yet.
 
 ## Architecture: Feature-Sliced Design
 
@@ -99,10 +73,7 @@ From the repo root, `pnpm run sst:dev` starts the real backend + this frontend t
   local `lib/utils.ts` — don't go looking for one.
 - MSW 3.x renamed `onUnhandledRequest` → `onUnhandledFrame` (already correct in
   `src/test/setup.ts`, worth knowing if a guide/example online still shows the old name).
-- `pnpm run lint` has a standing baseline of 1 `react-refresh/only-export-components` error:
-  `__root.tsx` (every route file exports both `Route` and its component in the same module —
-  this one just also defines a substantial `RootLayout`, not a stub). Pre-existing, not
-  introduced by whatever you're currently working on; confirm with `git stash && pnpm run lint`
-  before assuming a change caused it. Every other route file now just imports its component
-  from a `pages/` slice, which is why this is down to one — update this note if that ever
-  changes again.
+- `pnpm run lint` has one known `react-refresh/only-export-components` error in
+  `app/routes/__root.tsx` (the file exports both `Route` and its layout component).
+- `pnpm run lint:fsd` reports "insignificant slice" findings for slices with a single consumer, and one
+  about the `app/providers` segment name.

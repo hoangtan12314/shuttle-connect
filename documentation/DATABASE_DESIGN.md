@@ -41,10 +41,8 @@ Every GSI key is a dedicated attribute (`GSI1PK`, `GSI1SK`, `GSI2PK`, `GSI2SK`) 
 | 4 | Get sessions a user hosts or has requested to join | Medium | GSI2 |
 | 5 | List a user's request-lifecycle notifications, newest first | Low | Main table |
 
-Access patterns #2–#4 are index-ready today (every write populates the right keys), but no
-query/endpoint consumes #2–#4 yet — `GET /sessions` is still `SessionRepositoryDynamoDB.listAll()`
-returning `[]`, and there is no `GET /courts` list, `GET /sessions/mine` or `GET /requests/mine`.
-See `CLAUDE.md` for current endpoint status.
+All five are served by endpoints today: #2 `GET /sessions`, #3 `GET /courts`, #4
+`GET /sessions/mine` and `GET /requests/mine`.
 
 ---
 

@@ -7,27 +7,33 @@
 #   T3 (drive):           scripts/fanout-lab.sh <command>
 #
 # Prereqs: `aws sso login --profile shuttle-connect`, and an sst dev stage running.
-# Everything is read from the deployed stage, so nothing is hardcoded except the stage lookup.
+# Stage ids come from .sst/outputs.json (written by `sst dev`/`sst deploy`); POOL, CLIENT and
+# API_HOST env vars override it. Queue and table names are looked up in AWS.
 # Test users: test@example.com (host), player@example.com, player2@example.com -- password is
 # TEST_PASSWORD in bruno/.env.
 #
-# Commands (run `scripts/fanout-lab.sh help` for the list). State lives in .fanout-lab/ (gitignored
-# by being untracked -- delete it any time).
+# Commands (run `scripts/fanout-lab.sh help` for the list). State (including cached login tokens)
+# lives in the git-ignored .fanout-lab/ -- delete it any time.
 
 set -uo pipefail
 export AWS_PROFILE="${AWS_PROFILE:-shuttle-connect}" AWS_REGION="${AWS_REGION:-ap-southeast-1}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="$ROOT/.fanout-lab"; mkdir -p "$STATE"
 STAGE="${STAGE:-}"                       # auto-detected below if empty
-POOL="${POOL:-ap-southeast-1_0Z0wxTK2v}"
-CLIENT="${CLIENT:-2q2b6d0bmtl6ck616a94rst9lj}"
-API_HOST="${API_HOST:-https://c31qlmxzei.execute-api.ap-southeast-1.amazonaws.com}"
+OUTPUTS="$ROOT/.sst/outputs.json"
+output() { python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get(sys.argv[2],''))" "$OUTPUTS" "$1" 2>/dev/null; }
+POOL="${POOL:-$(output userPoolId)}"
+CLIENT="${CLIENT:-$(output userPoolClientId)}"
+API_HOST="${API_HOST:-$(output api)}"
 API="$API_HOST/api/v1"
 PW="$(grep '^TEST_PASSWORD' "$ROOT/bruno/.env" 2>/dev/null | cut -d= -f2-)"
 
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 dim()  { printf '\033[2m%s\033[0m\n' "$*"; }
 die()  { echo "error: $*" >&2; exit 1; }
+
+[ -n "$POOL" ] && [ -n "$CLIENT" ] && [ -n "$API_HOST" ] ||
+  die "no stage ids: run 'pnpm run sst:dev' once (writes .sst/outputs.json), or set POOL, CLIENT and API_HOST"
 
 # ---- discover this stage's resources (names carry the stage) -------------------------------------
 discover() {
@@ -120,7 +126,9 @@ cmd_warmup() {
 }
 cmd_setup() {
   cmd_warmup; discover; bold "1/4 creating session as host (starts in 24h, so it's outside the 6h lock)"
-  local court="${COURT:-eb31fd0a-2d54-4872-bdbe-9c1267dd6d6c}"
+  # Any seeded District 10 court will do; set COURT=<id> to choose one.
+  local court="${COURT:-$(curl -s "$API/courts?city=HCM&area=HCM_DISTRICT_10" | jget "['data'][0]['id']" 2>/dev/null)}"
+  [ -n "$court" ] || die "no court found in District 10: run 'pnpm run seed:courts', or set COURT=<id>"
   local r; r=$(api POST /sessions host "{\"courtId\":\"$court\",\"startTime\":\"$(iso_in 24)\",\"endTime\":\"$(iso_in 26)\",\"slotsRemaining\":8,\"slotsTotal\":8,\"priceMale\":60000,\"priceFemale\":40000,\"shuttleType\":\"YONEX_AS30\",\"minSkillLevel\":1,\"description\":\"fanout lab\"}")
   SID=$(echo "$r" | jget "['data']['id']") || die "create failed: $r"
   bold "2/4 player 1 and player 2 request to join"

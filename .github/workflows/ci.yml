@@ -1,0 +1,52 @@
+# Checks every push and pull request on dev and main. Needs no AWS access and no secrets.
+# Deliberately not here yet: eslint / lint:fsd (older errors would fail every run), e2e (needs a live
+# API), frontend vitest (no tests yet), infra type checking (needs SST's generated .sst/platform).
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  # The production deploy runs these same checks first.
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push to the same ref makes the older run pointless. `github.workflow` is the caller's name
+# when deploy calls this, so a deploy's checks and a push's checks don't cancel each other.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: 0 # no git hooks on a runner
+    steps:
+      - uses: actions/checkout@v7
+
+      # Version comes from "packageManager" in package.json. Must precede setup-node's pnpm cache.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # server and frontend consume the compiled package, so this comes first.
+      - run: pnpm run build:types
+
+      - name: Type check server
+        run: pnpm --filter server exec tsc --noEmit -p .
+
+      - name: Test server
+        run: pnpm --filter server test
+
+      - name: Type check and build frontend
+        run: pnpm run build:frontend
