@@ -26,11 +26,12 @@ Two things only work on a second pass, so the first deploy runs from a laptop on
 7. Courts (production has no create route, and starts empty). `seed_data/court.json` is your own,
    git-ignored list in the format of `court.sample.json`:
    ```bash
-   npx sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json --dry-run
-   npx sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json
+   pnpm run seed:courts:prod --dry-run
+   pnpm run seed:courts:prod --confirm
    ```
-   There is no delete endpoint, so read the dry run first. Don't use `pnpm run seed:courts
-   --stage ...`: the flag would go to the script, and it would run on your own stage.
+   There is no delete endpoint, so read the dry run first, including the `Stage:` line. Writing to
+   production is refused without `--confirm`. Don't use `pnpm run seed:courts --stage ...`: the flag
+   would go to the script, and it would run on your own stage.
 8. On the site: sign up, create a session, join it with a second account, approve, reschedule.
 
 Production resources are retained and protected (`sst.config.ts`). The Cognito domain prefix
@@ -89,6 +90,12 @@ no protection rules.
 ### 3. GitHub: protect `main`
 
 Settings -> Branches (or Rulesets): require a pull request, and require the status check `checks`.
+
+## Deploying from a laptop
+
+`pnpm run deploy:prod:diff` previews and `pnpm run deploy:prod` deploys whatever is in your working
+tree, so run them from a clean, up-to-date `main`. Both read `SITE_URL` from the git-ignored
+`.env.production` and `ALERT_EMAIL` from `.env`.
 
 ## Everyday release
 

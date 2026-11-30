@@ -98,6 +98,9 @@ export class NotificationRepositoryDynamoDB implements NotificationRepository {
       new GetCommand({
         TableName: this.tableName,
         Key: { PK: `USER#${userId}`, SK: 'META' },
+        // The client refetches right after marking everything read; an eventually consistent
+        // read could still return the old watermark and bring the unread badge back.
+        ConsistentRead: true,
       }),
     );
 

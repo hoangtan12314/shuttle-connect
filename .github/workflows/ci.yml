@@ -1,6 +1,6 @@
 # Checks every push and pull request on dev and main. Needs no AWS access and no secrets.
 # Deliberately not here yet: eslint / lint:fsd (older errors would fail every run), e2e (needs a live
-# API), frontend vitest (no tests yet), infra type checking (needs SST's generated .sst/platform).
+# API), infra type checking (needs SST's generated .sst/platform).
 name: CI
 
 on:
@@ -47,6 +47,9 @@ jobs:
 
       - name: Test server
         run: pnpm --filter server test
+
+      - name: Test frontend
+        run: pnpm --filter frontend test
 
       - name: Type check and build frontend
         run: pnpm run build:frontend

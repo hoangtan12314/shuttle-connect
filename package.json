@@ -13,6 +13,9 @@
     "sst:dev": "pnpm run build:types && sst dev",
     "sst:deploy": "pnpm run build:types && sst deploy",
     "sst:remove": "sst remove",
+    "deploy:prod:diff": "pnpm run build:types && sst diff --stage production",
+    "deploy:prod": "pnpm run build:types && sst deploy --stage production",
+    "seed:courts:prod": "pnpm run build:types && sst shell --stage production -- pnpm --filter server seed-courts seed_data/court.json",
     "prepare": "husky"
   },
   "devDependencies": {

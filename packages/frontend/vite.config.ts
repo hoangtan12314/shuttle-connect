@@ -43,8 +43,5 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: true,
-    // No tests exist yet (this is a fresh FSD scaffold) -- don't fail CI/lint-staged over that;
-    // remove this once the first test file lands.
-    passWithNoTests: true,
   },
 });

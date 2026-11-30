@@ -43,7 +43,7 @@ pnpm run build              # tsc -b && vite build
 pnpm run lint                # eslint . — not in CI yet (known findings)
 pnpm run lint:fsd            # steiger ./src — Feature-Sliced Design architecture linter, separate
                               #   from `lint` on purpose (see the FSD section below)
-pnpm run test                # vitest run (MSW-backed; passWithNoTests while the suite is still empty)
+pnpm run test                # vitest run (MSW-backed)
 pnpm run test:e2e            # playwright test — needs the real API running (`pnpm run sst:dev`)
 pnpm run format              # prettier --write .
 ```
@@ -320,8 +320,9 @@ again.
 register `POST /courts` on the `production` stage (404). Real courts come from
 `packages/server/seed_data/court.json` (git-ignored; `court.sample.json` shows the format):
 `npx sst shell --stage <stage> -- pnpm --filter server seed-courts seed_data/court.json --dry-run`,
-then without `--dry-run`. Safe to re-run (existing names per district are skipped); there is no
-delete endpoint. A spec validates the sample file; the script validates yours before writing. A court in a district that
+then without `--dry-run` (on production, with `--confirm`; the script prints the stage and table
+first). Safe to re-run (existing names per district are skipped); there is no delete endpoint. A spec
+validates the sample file; the script validates yours before writing. A court in a district that
 isn't in the `Area` enum needs the enum, `CITY_AREAS` and the frontend's `areaNames` extended.
 
 **Test sessions (dev stages only):**
