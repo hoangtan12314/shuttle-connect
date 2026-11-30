@@ -1,5 +1,5 @@
 import { ExpressAdapter } from '@nestjs/platform-express';
-import { Callback, Context, Handler } from 'aws-lambda';
+import { Context, Handler } from 'aws-lambda';
 import express from 'express';
 import serverlessExpress from '@codegenie/serverless-express';
 import { UserModule } from '../../ioc';
@@ -17,8 +17,10 @@ async function bootstrapServer(): Promise<Handler> {
     app: expressApp,
   });
 }
- 
-export const handler: Handler = async (event: any, context: Context, callback: Callback) => {
+
+// Two parameters only: the Node.js 24 Lambda runtime rejects a handler that declares a callback
+// (Runtime.CallbackHandlerDeprecated), even an unused one. `sst dev` doesn't show this.
+export const handler: Handler = async (event: any, context: Context) => {
   cachedServer = cachedServer ?? (await bootstrapServer());
-  return cachedServer(event, context, callback);
+  return cachedServer(event, context, () => {});
 };
