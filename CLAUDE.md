@@ -43,7 +43,7 @@ pnpm run build              # tsc -b && vite build
 pnpm run lint                # eslint . — not in CI yet (known findings)
 pnpm run lint:fsd            # steiger ./src — Feature-Sliced Design architecture linter, separate
                               #   from `lint` on purpose (see the FSD section below)
-pnpm run test                # vitest run (MSW-backed; passWithNoTests while the suite is still empty)
+pnpm run test                # vitest run (MSW-backed)
 pnpm run test:e2e            # playwright test — needs the real API running (`pnpm run sst:dev`)
 pnpm run format              # prettier --write .
 ```

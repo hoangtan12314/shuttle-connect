@@ -82,7 +82,7 @@ logged.
 | Data and events | DynamoDB (single table, streams), SQS, S3 |
 | Auth | Amazon Cognito (authorization code flow), tokens verified in the API |
 | Infrastructure and delivery | SST, CloudFront, CloudWatch, SNS, GitHub Actions |
-| Testing | Jest unit tests on the server |
+| Testing | Jest unit tests on the server, Vitest on the frontend |
 
 ```
 packages/frontend   React app
@@ -125,7 +125,7 @@ pnpm run build:types && pnpm --filter server test
 - CI checks every push and pull request; production deployment is prepared but **not yet done**
   ([guide](documentation/DEPLOYMENT.md)).
 - Not built yet: an admin role (courts are added by script).
-- To clean up: some older lint findings, and the frontend has no automated tests yet.
+- To clean up: some older lint findings, and the frontend has very few automated tests so far.
 
 The court list used for development (seen in the screenshots) is not included; the repository ships
 made-up sample courts instead.
