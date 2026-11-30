@@ -6,8 +6,8 @@ React 19 + Vite, organized with **Feature-Sliced Design (FSD)**. Backend API con
 ## Status
 
 Every route and slice is implemented, except `entities/user/ui/UserAvatar.tsx`, which nothing renders
-yet. `pnpm run build` passes; the linters have known findings (see *Known rough edges*). There are no
-automated frontend tests yet.
+yet. `pnpm run build` passes; the linters have known findings (see *Known rough edges*). Automated
+tests are only starting: `pnpm run test` covers marking notifications as read.
 
 ## Architecture: Feature-Sliced Design
 
