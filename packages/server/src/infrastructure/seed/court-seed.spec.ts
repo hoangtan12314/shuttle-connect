@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Area, City, CreateCourtInput } from '@shuttle-connect/types';
-import { parseCourtSeed, seedCourts } from './court-seed';
+import { assertSeedAllowed, parseCourtSeed, seedCourts } from './court-seed';
 
 const court = (overrides: Partial<CreateCourtInput> = {}): CreateCourtInput => ({
   name: 'T19 Badminton',
@@ -46,6 +46,22 @@ describe('parseCourtSeed', () => {
 
   it('rejects a file that is not an array', async () => {
     await expect(parseCourtSeed({})).rejects.toThrow('JSON array');
+  });
+});
+
+describe('assertSeedAllowed', () => {
+  it('refuses to write to production without --confirm', () => {
+    expect(() => assertSeedAllowed('production', { dryRun: false, confirm: false })).toThrow(
+      '--confirm',
+    );
+  });
+
+  it.each([
+    ['a confirmed production run', 'production', false, true],
+    ['a production dry run', 'production', true, false],
+    ['a dev stage', 'first-dp', false, false],
+  ])('allows %s', (_case, stage, dryRun, confirm) => {
+    expect(() => assertSeedAllowed(stage, { dryRun, confirm })).not.toThrow();
   });
 });
 

@@ -46,6 +46,19 @@ export async function parseCourtSeed(data: unknown): Promise<CreateCourtInput[]>
 // Vietnamese accents can be encoded composed or decomposed; normalise so both spellings match.
 const nameKey = (name: string): string => name.normalize('NFC').trim().toLowerCase();
 
+// Courts can't be deleted, and the only difference between the dev and production commands is the
+// stage, so writing to production also has to be asked for explicitly.
+export function assertSeedAllowed(
+  stage: string,
+  options: { dryRun: boolean; confirm: boolean },
+): void {
+  if (stage !== 'production' || options.dryRun || options.confirm) return;
+  throw new Error(
+    'Refusing to write courts to production without --confirm, nothing written. ' +
+      'Preview with --dry-run, then run again with --confirm.',
+  );
+}
+
 export interface CourtSeedResult {
   created: string[];
   skipped: string[];
