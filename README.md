@@ -12,7 +12,8 @@ single DynamoDB table, and an event pipeline for the work that shouldn't happen 
 ## What it does
 
 - Browse sessions by city and district; filter by day, time, price and level.
-- Sign in through Amazon Cognito; first-time onboarding for name and skill level.
+- Sign up, verify your email, sign in and reset a password on the app's own screens, backed by
+  Amazon Cognito; first-time onboarding for skill level.
 - Host a session: court, time, slots, prices, shuttlecock, minimum level, cover photo.
 - Edit it later, including time and court (locked in the last 6 hours before it starts).
 - Request to join, withdraw, and approve or reject requests (with undo).
@@ -31,7 +32,7 @@ single DynamoDB table, and an event pipeline for the work that shouldn't happen 
 ```mermaid
 flowchart LR
     U[Browser<br/>React SPA] -->|static files| CF[CloudFront]
-    U -->|sign in| COG[Cognito]
+    U -->|"sign up, sign in"| COG[Cognito]
     U -->|"REST /api/v1 + ID token"| API[API Gateway]
     API --> L["Lambda per feature<br/>session · court · request · user<br/>(NestJS)"]
     L --> DB[(DynamoDB<br/>single table)]
@@ -80,7 +81,7 @@ logged.
 | Frontend | React 19, Vite, TypeScript, TanStack Router and Query, Zustand, Tailwind CSS 4, shadcn/ui, React Hook Form, Zod. Organised with Feature-Sliced Design |
 | Backend | NestJS 11 on AWS Lambda, Clean Architecture (domain, application, infrastructure, controller) |
 | Data and events | DynamoDB (single table, streams), SQS, S3 |
-| Auth | Amazon Cognito (authorization code flow), tokens verified in the API |
+| Auth | Amazon Cognito (SRP sign-in through AWS Amplify Auth), tokens verified in the API |
 | Infrastructure and delivery | SST, CloudFront, CloudWatch, SNS, GitHub Actions |
 | Testing | Jest unit tests on the server, Vitest on the frontend |
 
@@ -122,10 +123,11 @@ pnpm run build:types && pnpm --filter server test
 ## Status
 
 - Working end to end on a development stage.
-- CI checks every push and pull request; production deployment is prepared but **not yet done**
+- Deployed to production. CI checks every push and pull request; releases go out from `main`
   ([guide](documentation/DEPLOYMENT.md)).
 - Not built yet: an admin role (courts are added by script).
-- To clean up: some older lint findings, and the frontend has very few automated tests so far.
+- To clean up: some older lint findings, and the frontend tests cover only the sign-in flow, the API
+  client and notification read state so far.
 
 The court list used for development (seen in the screenshots) is not included; the repository ships
 made-up sample courts instead.

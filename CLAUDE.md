@@ -109,8 +109,8 @@ together) and one accepted nitpick on `app/providers`'s segment name (not a cano
 
 Stack: shadcn/ui on Tailwind v4 (`shared/ui`, components copied into the repo, not a black-box
 dependency), TanStack Router + TanStack Query, Zustand (client-only global state — most state is
-either server state via Query or local `useState`), react-oidc-context for the Cognito hosted-UI
-flow, React Hook Form + Zod. Response envelope consumed via `shared/api/client.ts`'s
+either server state via Query or local `useState`), AWS Amplify's Auth module (`aws-amplify/auth`) for
+sign-in, React Hook Form + Zod. Response envelope consumed via `shared/api/client.ts`'s
 `apiRequest<T>()`, which unwraps `ApiSuccessResponse<T>`/throws `ApiError` (carrying `.code`,
 comparable against the shared `ErrorCode` enum) on `ApiErrorResponse` — the same contract
 `GlobalExceptionFilter` produces server-side.
@@ -185,7 +185,7 @@ Two conventions exist because of how the server is bundled, and both fail only *
 
 ### Auth: Cognito user pool + a global `AuthGuard`
 
-Cognito authenticates; the app never handles passwords. `infra/auth.ts` defines the user pool (email sign-in; `name` is a **required** attribute) and a `Web` app client set up for the hosted-UI authorization-code flow (callback URLs come from `infra/site.ts`). The frontend side is `features/auth` and `app/providers`. Required attributes are immutable once a pool exists — changing them means replacing the pool, which destroys every user and changes every `sub`. Each Lambda links `userPool` and `userPoolClient`, so code reads `Resource['shuttle-connect-user-pool'].id` and `Resource.Web.id`; the `Resource` key is the string passed to the SST constructor / `addClient`, not the exported variable name.
+Cognito stores passwords, emails codes and issues tokens; **our server never sees a password**. The sign-in screens are our own (`/login`, `/signup`, `/verify`, `/forgot-password`; one `features/*` slice per action inside `widgets/auth-layout`) and call Cognito from the browser through `aws-amplify/auth` (SRP, so the password isn't sent even to Cognito at sign-in; sign-up and reset do send it, over TLS). Amplify keeps and refreshes the tokens; `features/auth`'s store only mirrors "signed in or not", and `shared/api/client.ts` asks `fetchAuthSession()` for the ID token. `infra/auth.ts` defines the user pool (email sign-in; `name` is a **required** attribute, collected on `/signup` and copied into the profile on first request) and a `Web` app client (`preventUserExistenceErrors`, so a wrong password and an unknown email look the same). The client keeps its OAuth callback URLs (from `infra/site.ts`) though nothing uses the hosted pages now. Required attributes are immutable once a pool exists — changing them means replacing the pool, which destroys every user and changes every `sub`. The pool sends email through Cognito's built-in sender, which has a low daily limit (switch to SES before real users). Each Lambda links `userPool` and `userPoolClient`, so code reads `Resource['shuttle-connect-user-pool'].id` and `Resource.Web.id`; the `Resource` key is the string passed to the SST constructor / `addClient`, not the exported variable name.
 
 Flow: the frontend sends the **ID token** as `Authorization: Bearer` — not the access token, because provisioning a user needs `email`/`name`, which access tokens don't carry. `AuthGuard` (`controller/guard/`) verifies it locally with `aws-jwt-verify` (`CognitoTokenVerifierProvider` in `infrastructure/auth/`, which `hydrate()`s the JWKS once at startup). `ResolveCurrentUserUseCase` then maps the Cognito `sub` to an internal user id, creating the user on first sight, and the guard sets `request.user = { id, externalAuthId }`. Controllers read it with `@CurrentUser()`; a route opts out with `@Public()`. A bad token is a 401, but failing to *reach* Cognito (`FetchError`) is deliberately left as a 500 — it's our outage, and a 401 would send the client into a pointless re-login.
 
@@ -309,11 +309,11 @@ that has to be clicked once. Unset, the alarms still exist but nobody is emailed
 
 ### Site address, courts and production
 
-**`SITE_URL`** (`infra/site.ts`) is the one place that says where the frontend lives; API CORS, the
-Cognito callback/logout URLs and the frontend's redirect URI all come from it. Set it like
+**`SITE_URL`** (`infra/site.ts`) is the one place that says where the frontend lives; API CORS and the
+Cognito callback/logout URLs come from it. Set it like
 `ALERT_EMAIL` (command line or the git-ignored `.env` / `.env.<stage>`). Non-production stages always
 allow `http://localhost:5173` too; production allows only `SITE_URL`. The first production deploy has
-no URL yet: it warns and login doesn't work, so copy the printed `web` URL into `SITE_URL` and deploy
+no URL yet: it warns and the site can't call the API, so copy the printed `web` URL into `SITE_URL` and deploy
 again.
 
 **Courts are admin-only**, and the admin role doesn't exist yet. `infra/api.ts` therefore doesn't
