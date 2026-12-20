@@ -1,13 +1,18 @@
+import { Link } from '@tanstack/react-router';
 import { Button } from '@/shared/ui/button';
 import { useT } from '@/shared/i18n';
-import { useAuthUser } from '../model/use-auth-user';
 
 export function LoginButton({ className }: { className?: string }) {
-  const { signIn } = useAuthUser();
   const t = useT();
   return (
-    <Button onClick={signIn} className={className}>
-      {t.loginT}
+    <Button asChild className={className}>
+      {/* `redirect` brings them back to the page they pressed this on. */}
+      <Link
+        to="/login"
+        search={{ redirect: window.location.pathname + window.location.search }}
+      >
+        {t.loginT}
+      </Link>
     </Button>
   );
 }

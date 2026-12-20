@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -8,19 +9,21 @@ import {
   AlertDialogTitle,
 } from '@/shared/ui/alert-dialog';
 import { useAuthPromptStore } from '@/shared/lib';
-import { useAuthUser } from '@/features/auth';
+import { Button } from '@/shared/ui/button';
 import { useT } from '@/shared/i18n';
 
-// Mounted once, globally (AppProviders.tsx), next to <Toaster /> -- it's always in the tree,
-// just hidden until something opens it. Combines shared/lib's store (so shared/api's
-// query-client can trigger it from a plain function, not a hook) with features/auth's signIn,
-// which is why this composition lives in app/, not shared/ -- the same reasoning AppShell
-// already follows for combining features/auth + entities/user.
+// Mounted once, by the root route -- it's always in the tree, just hidden until something opens
+// it. Lets shared/api's query-client ask for a sign-in from a plain function (through
+// shared/lib's store), while the buttons here lead to the sign-in pages.
 export function AuthPromptModal() {
   const t = useT();
-  const { signIn } = useAuthUser();
+  const navigate = useNavigate();
   const isOpen = useAuthPromptStore((state) => state.isOpen);
   const close = useAuthPromptStore((state) => state.close);
+  const wantedPage = useAuthPromptStore((state) => state.redirect);
+  const currentPage = useLocation({ select: (location) => location.href });
+  // The page the visitor was after, else the one they are on (a 401 while using it).
+  const redirect = wantedPage ?? currentPage;
 
   return (
     <AlertDialog open={isOpen} onOpenChange={(open) => !open && close()}>
@@ -30,10 +33,22 @@ export function AuthPromptModal() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={close}>{t.cancelL}</AlertDialogCancel>
+          <Button
+            variant="outline"
+            onClick={() => {
+              close();
+              void navigate({ to: '/signup' });
+            }}
+          >
+            {t.signupBtn}
+          </Button>
           <AlertDialogAction
             onClick={() => {
               close();
-              signIn();
+              void navigate({
+                to: '/login',
+                search: { redirect: redirect === '/' ? undefined : redirect },
+              });
             }}
           >
             {t.loginT}

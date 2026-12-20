@@ -18,7 +18,7 @@ Two things only work on a second pass, so the first deploy runs from a laptop on
 2. In `infra/api.ts`, comment out the `routeSettings` block. On a new stage API Gateway rejects the
    route throttle before the route exists ("Unable to find Route by key").
 3. **First pass:** `ALERT_EMAIL=<address> pnpm run sst:deploy --stage production`.
-   A warning that `SITE_URL` is unset is expected: login doesn't work yet. Copy the printed `web` URL.
+   A warning that `SITE_URL` is unset is expected: the site can't call the API yet. Copy the printed `web` URL.
 4. Restore the `routeSettings` block (`git checkout infra/api.ts`).
 5. **Second pass:**
    `SITE_URL=<web url> ALERT_EMAIL=<address> pnpm run sst:deploy --stage production`

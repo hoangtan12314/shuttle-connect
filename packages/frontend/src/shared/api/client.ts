@@ -1,3 +1,4 @@
+import { fetchAuthSession } from 'aws-amplify/auth';
 import {
   ErrorCode,
   type ApiErrorResponse,
@@ -22,14 +23,13 @@ export class ApiError extends Error {
   }
 }
 
-function getIdToken(): string | undefined {
-  const key = `oidc.user:${CONFIG.cognitoAuthority}:${CONFIG.cognitoClientId}`;
-  const raw = localStorage.getItem(key);
-  if (!raw) return undefined;
+// Amplify owns token storage and refreshes an expired token before handing it over.
+async function getIdToken(): Promise<string | undefined> {
   try {
-    return JSON.parse(raw).id_token;
+    const { tokens } = await fetchAuthSession();
+    return tokens?.idToken?.toString();
   } catch {
-    return undefined;
+    return undefined; // signed out, or the session can no longer be refreshed
   }
 }
 
@@ -46,7 +46,7 @@ export async function apiRequest<T>(
   path: string,
   init?: RequestInit,
 ): Promise<T> {
-  const token = getIdToken();
+  const token = await getIdToken();
   // A FormData body (multipart uploads) must NOT get an explicit Content-Type -- fetch sets one
   // itself, including the multipart boundary, only when none is already set.
   const isFormData = init?.body instanceof FormData;

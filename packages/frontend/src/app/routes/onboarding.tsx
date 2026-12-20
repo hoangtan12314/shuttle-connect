@@ -1,5 +1,5 @@
-// app/routes: '/onboarding' -> one-time first-login profile step (name + skill level). Full-screen,
-// like /callback. The onboarding gate itself lives in __root.tsx.
+// app/routes: '/onboarding' -> one-time first-login profile step (skill level). Full-screen,
+// like the sign-in pages. The onboarding gate itself lives in __root.tsx.
 import { createFileRoute } from '@tanstack/react-router';
 import { OnboardingPage } from '@/pages/onboarding';
 

@@ -21,7 +21,7 @@ export interface UserRepository {
   // Sets name + level and stamps onboarded_at (first time only -- repeat calls just edit).
   completeOnboarding(
     id: string,
-    fields: { fullName: string; skillLevel: SkillLevel },
+    fields: { fullName?: string; skillLevel: SkillLevel },
   ): Promise<UserItemResponse>;
 }
 

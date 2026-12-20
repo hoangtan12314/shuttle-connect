@@ -79,3 +79,4 @@ packages/server/seed_data/court.json
 # Third-party AI skills installed locally
 .agents/
 skills-lock.json
+.claude/skills/ui-ux-pro-max/

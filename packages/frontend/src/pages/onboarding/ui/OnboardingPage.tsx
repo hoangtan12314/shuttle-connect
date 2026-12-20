@@ -1,6 +1,5 @@
-// pages/onboarding: one-time first-login screen (name + skill level), full-screen without AppShell
-// (route sets `staticData: { bare: true }`), continuing the visual flow of the "Signing you in"
-// page. The design's player illustration is skipped; the form sits centered. The root layout's
+// pages/onboarding: one-time first-login screen (skill level), full-screen without AppShell
+// (route sets `staticData: { bare: true }`), with soft decoration. The design's player illustration is skipped; the form sits centered. The root layout's
 // gate sends signed-in users without `onboarded` here; this page sends everyone else away.
 import { Navigate } from '@tanstack/react-router';
 import { useAuthUser } from '@/features/auth';
@@ -20,7 +19,7 @@ export function OnboardingPage() {
 
   return (
     <div className="bg-background relative flex min-h-svh flex-col items-center overflow-hidden px-6">
-      <AuthBackdrop variant="onboarding" />
+      <AuthBackdrop />
 
       <main className="relative flex w-full max-w-md flex-1 flex-col justify-center gap-8 py-12">
         <AuthLogo className="self-start" />

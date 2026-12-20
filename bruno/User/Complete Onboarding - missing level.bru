@@ -23,7 +23,7 @@ assert {
 }
 
 docs {
-  Unlike `PATCH /users/me` (both fields optional), onboarding requires both `fullName` and
+  Unlike `PATCH /users/me` (both fields optional), onboarding requires
   `skillLevel` -- `CompleteOnboardingDto` has no `@IsOptional`. Runs before the happy path so a
   rejected request provably doesn't stamp `onboarded_at`.
 }
