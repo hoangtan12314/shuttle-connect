@@ -32,6 +32,8 @@ export const userPoolClient = userPool.addClient("Web", {
     client: {
       callbackUrls: siteOrigins.map((origin) => `${origin}/callback`),
       logoutUrls: siteOrigins,
+      // Same answer for a wrong password and an unknown email, so the API doesn't reveal accounts.
+      preventUserExistenceErrors: "ENABLED",
       allowedOauthFlows: ["code"],
       allowedOauthScopes: ["openid", "email", "profile"],
       allowedOauthFlowsUserPoolClient: true,
