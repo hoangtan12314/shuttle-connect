@@ -117,8 +117,9 @@ export class UserRepositoryDynamoDB implements UserRepository {
 
   async completeOnboarding(
     id: string,
-    fields: { fullName: string; skillLevel: SkillLevel },
+    fields: { fullName?: string; skillLevel: SkillLevel },
   ): Promise<UserItemResponse> {
+    const setName = fields.fullName !== undefined;
     try {
       const result = await this.client.send(
         new UpdateCommand({
@@ -126,10 +127,9 @@ export class UserRepositoryDynamoDB implements UserRepository {
           Key: { PK: `USER#${id}`, SK: 'META' },
           // if_not_exists keeps the FIRST onboarding time: a double-submit or retry becomes a
           // harmless edit of name/level instead of an error or a moving timestamp.
-          UpdateExpression:
-            'SET full_name = :fullName, skill_level = :skillLevel, onboarded_at = if_not_exists(onboarded_at, :now)',
+          UpdateExpression: `SET ${setName ? 'full_name = :fullName, ' : ''}skill_level = :skillLevel, onboarded_at = if_not_exists(onboarded_at, :now)`,
           ExpressionAttributeValues: {
-            ':fullName': fields.fullName,
+            ...(setName && { ':fullName': fields.fullName }),
             ':skillLevel': fields.skillLevel,
             ':now': Date.now(),
           },

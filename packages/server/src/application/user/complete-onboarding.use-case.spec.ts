@@ -38,6 +38,21 @@ describe('CompleteOnboardingUseCase', () => {
     });
   });
 
+  it('keeps the stored name when none is sent', async () => {
+    const userRepo = makeUserRepo({
+      completeOnboarding: jest.fn().mockResolvedValue({ id: 'user-1' }),
+    });
+
+    await new CompleteOnboardingUseCase(userRepo).execute('user-1', {
+      skillLevel: SkillLevel.BEGINNER,
+    });
+
+    expect(userRepo.completeOnboarding).toHaveBeenCalledWith('user-1', {
+      fullName: undefined,
+      skillLevel: SkillLevel.BEGINNER,
+    });
+  });
+
   it('rejects a whitespace-only name as empty, after trimming', async () => {
     const userRepo = makeUserRepo();
     const useCase = new CompleteOnboardingUseCase(userRepo);

@@ -201,7 +201,7 @@ them at.
 | `Get Court by Id - not found` | 404 `ENTITY_NOT_FOUND` |
 | `Create Request - unknown session` | 404 before the request repository is touched |
 | `Sessions / Create Session - too long` | 400 `SESSION_TOO_LONG` -- `Session.validateTimeSlot` enforces the shared 6-hour `MAX_SESSION_HOURS` |
-| `User / Complete Onboarding - missing level` | 400 `REQUEST_VALIDATION_FAILED` -- unlike `PATCH /users/me`, onboarding requires both `fullName` and `skillLevel`; runs before the happy path so a rejected call provably doesn't set `onboarded_at` |
+| `User / Complete Onboarding - missing level` | 400 `REQUEST_VALIDATION_FAILED` -- unlike `PATCH /users/me`, onboarding requires `skillLevel` (`fullName` is optional); runs before the happy path so a rejected call provably doesn't set `onboarded_at` |
 | `Host Decisions / Withdraw Request - not withdrawable` | 409 `REQUEST_NOT_WITHDRAWABLE` -- withdrawing an already-`WITHDRAWN` request is rejected before the repository is touched |
 | `Withdraw Cutoff / Withdraw - inside cutoff` | 409 `WITHDRAWAL_WINDOW_CLOSED` -- an `APPROVED` request can't be withdrawn within 6h of session start; `Withdraw - pending inside cutoff` is the control case proving `PENDING` still can |
 | `Host Decisions / Create Request - rejoin inside cooldown` | 429 `REJOIN_COOLDOWN` -- a rejoin within `REJOIN_COOLDOWN_MINUTES` of withdrawing is blocked before `create()`'s repository-level duplicate check is ever reached |

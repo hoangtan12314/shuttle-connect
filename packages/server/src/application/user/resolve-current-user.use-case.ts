@@ -41,9 +41,9 @@ export class ResolveCurrentUserUseCase {
     const user = User.create({
       externalAuthId: input.externalAuthId,
       email: input.email,
-      // The classic Hosted UI never collects `name` (even though the pool marks it required),
-      // so the email prefix is the normal path, not a fallback. CompleteOnboardingUseCase lets
-      // the user replace it (and the BEGINNER default) on first login.
+      // Sign-up collects `name`, so it arrives in the ID token. The email prefix covers accounts
+      // made without one (the old hosted sign-up page, the admin console). They can change it on
+      // their profile; onboarding replaces the BEGINNER default.
       fullName: (input.name ?? input.email.split('@')[0]).slice(0, MAX_NAME_LENGTH),
       skillLevel: SkillLevel.BEGINNER,
     });
