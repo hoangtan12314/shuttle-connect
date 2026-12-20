@@ -7,7 +7,8 @@ React 19 + Vite, organized with **Feature-Sliced Design (FSD)**. Backend API con
 
 Every route and slice is implemented, except `entities/user/ui/UserAvatar.tsx`, which nothing renders
 yet. `pnpm run build` passes; the linters have known findings (see *Known rough edges*). Automated
-tests are only starting: `pnpm run test` covers marking notifications as read.
+tests are only starting: `pnpm run test` covers the sign-in helpers, the API client's token and
+marking notifications as read.
 
 ## Architecture: Feature-Sliced Design
 
@@ -48,7 +49,7 @@ normal FSD exception for cross-cutting app setup.
 | Routing | TanStack Router, file-based (`src/app/routes`), type-safe search params |
 | Server state | TanStack Query — all API data goes through this, never raw `useEffect` fetches |
 | Client state | Zustand — only for genuinely client-global state; most state is Query or local `useState` |
-| Auth | react-oidc-context against the Cognito hosted UI (code + PKCE); sends the **ID token** as Bearer |
+| Auth | Our own sign-in pages calling Cognito through `aws-amplify/auth`; sends the **ID token** as Bearer |
 | Forms | React Hook Form + Zod |
 | Testing | Vitest + React Testing Library + MSW (unit/component), Playwright (e2e) |
 

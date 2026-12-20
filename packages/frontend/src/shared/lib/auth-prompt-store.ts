@@ -8,7 +8,11 @@ import { create } from 'zustand';
 
 interface AuthPromptState {
   isOpen: boolean;
-  open: () => void;
+  // The page the visitor was trying to reach, when the caller knows it (the root route's gate
+  // does: it has already redirected to "/" by the time the prompt shows). Without one, the prompt
+  // uses the page it is shown on.
+  redirect: string | null;
+  open: (redirect?: string) => void;
   close: () => void;
   // Set the instant an intentional sign-out starts (features/auth's signOut), before the
   // isAuthenticated flip that would otherwise trip the root layout's requiresAuth gate. Without
@@ -23,7 +27,8 @@ interface AuthPromptState {
 
 export const useAuthPromptStore = create<AuthPromptState>((set) => ({
   isOpen: false,
-  open: () => set({ isOpen: true }),
+  redirect: null,
+  open: (redirect) => set({ isOpen: true, redirect: redirect ?? null }),
   close: () => set({ isOpen: false }),
   isSigningOut: false,
   startSigningOut: () => set({ isSigningOut: true }),

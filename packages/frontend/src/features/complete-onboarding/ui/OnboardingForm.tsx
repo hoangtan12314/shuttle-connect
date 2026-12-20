@@ -1,14 +1,13 @@
-// features/complete-onboarding/ui: name + skill level, the one-time first-login form. React Hook
-// Form + zodResolver; the schema is rebuilt per language (see model/schema.ts) and memoized so the
-// resolver isn't recreated every render.
+// features/complete-onboarding/ui: the one-time first-login form, picking a skill level (the name
+// was collected at sign-up). React Hook Form + zodResolver; the schema is rebuilt per language and
+// memoized so the resolver isn't recreated every render.
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowRight, User } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { SkillLevelPicker } from '@/entities/user';
 import { Button } from '@/shared/ui/button';
-import { Input } from '@/shared/ui/input';
 import {
   Form,
   FormControl,
@@ -33,9 +32,8 @@ export function OnboardingForm() {
 
   const form = useForm<OnboardingFormValues>({
     resolver: zodResolver(schema),
-    // Name starts EMPTY (not pre-filled with the email-prefix fallback) and no level is
-    // pre-selected: both are deliberate choices the user makes here.
-    defaultValues: { fullName: '', skillLevel: undefined },
+    // No level is pre-selected: it is a deliberate choice.
+    defaultValues: { skillLevel: undefined },
   });
 
   const onSubmit = (values: OnboardingFormValues) => {
@@ -52,28 +50,6 @@ export function OnboardingForm() {
         className="flex flex-col gap-6"
         noValidate
       >
-        <FormField
-          control={form.control}
-          name="fullName"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t.nameL}</FormLabel>
-              <div className="relative">
-                <User className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                <FormControl>
-                  <Input
-                    {...field}
-                    placeholder={t.namePh}
-                    autoComplete="name"
-                    className="h-12 rounded-xl pl-9"
-                  />
-                </FormControl>
-              </div>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-
         <FormField
           control={form.control}
           name="skillLevel"
