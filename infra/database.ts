@@ -25,4 +25,12 @@ export const table = new sst.aws.Dynamo("shuttle-connect", {
     // sorted by when the session happens. See documentation/DATABASE_DESIGN.md.
     GSI2: { hashKey: "GSI2PK", rangeKey: "GSI2SK" },
   },
+  transform: {
+    table: (args) => {
+      // AWS's own delete lock, on top of SST's `protect` in sst.config.ts (which only stops SST):
+      // the console, the CLI and any other tool also refuse to delete the table. Production only,
+      // so `sst remove` still cleans up dev stages. Free of charge.
+      args.deletionProtectionEnabled = $app.stage === "production";
+    },
+  },
 });
