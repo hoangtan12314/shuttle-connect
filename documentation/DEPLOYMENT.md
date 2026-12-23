@@ -62,7 +62,7 @@ Create a role with this trust policy (replace `<ACCOUNT_ID>`):
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:hoangtan12314/shuttle-connect:environment:production"
+          "token.actions.githubusercontent.com:sub": "repo:hoangtan12314@83364365/shuttle-connect@1301207784:environment:production"
         }
       }
     }
@@ -70,10 +70,19 @@ Create a role with this trust policy (replace `<ACCOUNT_ID>`):
 }
 ```
 
+**The `sub` must match what GitHub really sends, character for character.** This repository uses
+GitHub's *immutable subject* format, which puts the numeric owner and repository ids into the
+claim (`repo:<owner>@<owner-id>/<repo>@<repo-id>:...`), so the plain `repo:owner/repo:...` form is
+refused with "Not authorized to perform sts:AssumeRoleWithWebIdentity" (our first deploy failed
+this way). To see your prefix: `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`, then
+append `:environment:production`. The rejected value is also in CloudTrail (event
+`AssumeRoleWithWebIdentity`, region of the role, field `userName`), which is the quickest way to
+compare. Replace the ids above with your own if you fork this.
+
 SST creates many kinds of resources, including IAM roles, so the role usually needs
 `AdministratorAccess`. The `sub` condition is what protects it: only a job in this repository's
-`production` environment can use it. Never widen it with a wildcard. If AWS refuses to assume the
-role, compare the `sub` GitHub actually sends (shown in CloudTrail) with the value above.
+`production` environment can use it. Never widen it with a wildcard. A permissions policy narrowed
+to what a deploy really uses can replace `AdministratorAccess` later.
 
 ### 2. GitHub: the `production` environment
 
@@ -82,7 +91,8 @@ Settings -> Environments -> `production`:
 - Deployment branches: `main` only.
 - Required reviewers: add yourself, if your plan offers it.
 - Variables: `AWS_DEPLOY_ROLE_ARN` (the role above), `SITE_URL` (the production `web` URL).
-- Secret: `ALERT_EMAIL`.
+- Secret: `ALERT_EMAIL`. The workflow reads `secrets.ALERT_EMAIL`; a variable with the same name
+  is ignored and only shows the address in plain text, so don't create one.
 
 Create it **before** running the workflow: GitHub creates a missing environment automatically, with
 no protection rules.
