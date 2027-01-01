@@ -5,17 +5,12 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 export const usePendingEmailStore = create<{
   email: string | null;
-  // The account was left unfinished by an earlier sign-up. Its password is the one chosen THEN:
-  // the password typed just now was thrown away, and might not even be this person's. So after
-  // verifying, they choose a password again instead of logging in.
-  resumed: boolean;
-  setEmail: (email: string | null, resumed?: boolean) => void;
+  setEmail: (email: string | null) => void;
 }>()(
   persist(
     (set) => ({
       email: null,
-      resumed: false,
-      setEmail: (email, resumed = false) => set({ email, resumed }),
+      setEmail: (email) => set({ email }),
     }),
     {
       name: 'shuttle-connect-pending-email',

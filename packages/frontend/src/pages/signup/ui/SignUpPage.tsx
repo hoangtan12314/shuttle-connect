@@ -1,7 +1,6 @@
 import { Link, Navigate, useNavigate } from '@tanstack/react-router';
-import { toast } from 'sonner';
 import { useAuthUser } from '@/features/auth';
-import { SignUpForm, type SignUpOutcome } from '@/features/sign-up';
+import { SignUpForm } from '@/features/sign-up';
 import { AuthLayout } from '@/widgets/auth-layout';
 import { usePendingEmailStore } from '@/shared/lib';
 import { useT } from '@/shared/i18n';
@@ -14,9 +13,8 @@ export function SignUpPage() {
 
   if (isAuthenticated) return <Navigate to="/" replace />;
 
-  const onDone = (outcome: SignUpOutcome, email: string) => {
-    setPendingEmail(email, outcome === 'unfinished-account');
-    if (outcome === 'unfinished-account') toast.info(t.unfinishedAccount);
+  const onDone = (email: string) => {
+    setPendingEmail(email);
     void navigate({ to: '/verify' });
   };
 
