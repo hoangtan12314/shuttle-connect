@@ -38,6 +38,13 @@ Production resources are retained and protected (`sst.config.ts`). The Cognito d
 `shuttle-connect-production` must be unique across AWS. Required Cognito attributes can't be changed
 later without replacing the user pool.
 
+## Adding a throttled route to an existing stage
+
+Deploy the route first, then add its `routeSettings` entry in `infra/api.ts` and deploy again. In one
+deploy the stage is updated before the route exists, so AWS rejects it ("Unable to find Route by
+key"), and SST may record the entry as applied, so a redeploy never retries. To check what AWS has:
+`aws apigatewayv2 get-stage --api-id <id> --stage-name '$default' --query RouteSettings`.
+
 ## Set up GitHub deploys (once)
 
 These change security settings in AWS and GitHub, so they are done by the account owner.

@@ -72,7 +72,7 @@ Asks Cognito to email a new confirmation code. Works only for an account that wa
 for a confirmed one Cognito refuses. **(not verified: the exact error name; the app does not depend on
 it, any failure counts as "refused")**. It can also fail for sending too often.
 **Tested on dev (2026-12-04): a new code replaces the old one, only the latest code works.** So every
-re-send (login of an unverified account, repeat sign-up, the resend button) cancels the previous email.
+re-send (login of an unverified account, the resend button) cancels the previous email.
 CloudTrail showed two `ConfirmSignUp` calls failing with `CodeMismatchException` (the older codes),
 then one succeeding with the newest.
 
@@ -155,27 +155,40 @@ Why it is written this way:
 ### 4.2 Sign up (`/signup`)
 ```
 submitSignUp(name, email, password)
- ├─ signUp works .................. 'needs-confirmation'
+ ├─ signUp works ........................ go to /verify
  └─ signUp throws
-      ├─ not UsernameExists ....... rethrown (weak password, network, ...)
+      ├─ not UsernameExists ............. rethrown (weak password, network, ...)
       └─ UsernameExists
-           ├─ resendSignUpCode works ... 'unfinished-account'   (account was never confirmed)
-           ├─ resend fails: too many requests / no network ... rethrow THAT error ("wait a bit",
-           │                                                     "no connection"), not "email used"
-           └─ resend fails any other way ... rethrow the ORIGINAL "exists" error  (finished account)
+           ├─ POST /auth/discard-unfinished-sign-up {email}
+           │     server: status is UNCONFIRMED? delete it. Otherwise nothing. Same answer either way
+           └─ signUp again, once
+                 ├─ works ................ go to /verify (a new account with THIS password)
+                 └─ UsernameExists ....... a finished account: "email already used"
 ```
-Page: saves the pending email; for `unfinished-account` shows an info toast and also saves the flag
-`resumed: true` next to the email; goes to `/verify`.
+**Why delete:** Cognito keeps the password and name typed at an unverified sign-up, which may be
+someone else's (they signed up with your email and could never verify it). If that account were
+merely resumed, verifying it would confirm an account holding THEIR password. Replacing it means the
+account holds the password of the **latest** sign-up. That is not always the email owner's (see the
+accepted risk below).
 
-**Why the flag:** for an unfinished account the password typed on this second sign-up is thrown away
-(`signUp` failed), so the account still has the password from the FIRST sign-up, which might be a
-different person's (someone who signed up with your email and never verified). After verifying, a
-`resumed` user therefore goes to `/forgot-password` to choose a password, instead of `/login`.
+**Accepted risk (2026-12-30): a second sign-up while the owner is verifying.** Someone who signs up
+with your email after you, and before you enter your code, replaces your pending account with one
+holding their password; the new code is emailed to you. If you enter it, you confirm their account:
+your password fails, theirs works. Accepted because it needs your email, a window of minutes and you
+entering the new code, and the prize is an empty account that forgot-password takes back. Revisit
+before real users: send a `confirmed` result through forgot-password, or verify the email before any
+password is set.
 
-Why: Cognito answers "email exists" the same for a finished and an unfinished account, so the code
-**uses the resend as the test**. It only succeeds for an unconfirmed account. This is what fixes a user
-who left the code screen halfway. Sign-up does reveal that an email exists; that is a normal trade-off,
-since the user must be told. Only sign-in and forgot-password hide it.
+**The endpoint** (`auth-handler` Lambda) is public, because the caller has no account yet. It deletes
+only an `UNCONFIRMED` user, never says what it found, and never sees a password. Two limits bound
+abuse: 3 per hour per email (a DynamoDB counter keyed by a hash of the email), and its own route
+throttle in `infra/api.ts` (added by a second deploy, see DEPLOYMENT.md). A 429 shows as "too many attempts" and a network failure as such; any other failure of
+the call shows "email already used". The Lambda has only
+`AdminGetUser` and `AdminDeleteUser` on this pool; it does not `link` the pool, which would grant
+every Cognito action.
+
+Sign-up does reveal that an email exists; that is a normal trade-off, since the user must be told.
+Only sign-in and forgot-password hide it.
 
 ### 4.3 Verify (`/verify`)
 The page needs the pending email; with none it redirects to `/login` (a logged-in unfinished account
@@ -198,7 +211,6 @@ submitCode(email, code)
 |---|---|
 | `signed-in` | Clears the pending email, `await refreshAuth()`, the page redirects to `/` |
 | `confirmed` | Toast "verified, please log in", goes to `/login` with the email prefilled |
-| `confirmed`, and `resumed` is set | Toast "verified, now choose your password", goes to `/forgot-password` with the email prefilled |
 
 The resend button is disabled for 45 seconds after a send (`useCountdown`) and while a send is in
 flight.
@@ -217,9 +229,8 @@ Step 2  confirmResetPassword(email, code, newPassword)
           works ............................. onDone(email)
           CodeMismatch / Expired / weak ..... error message
 ```
-The email field starts with the pending email, when there is one (after a `needs-reset` from login, or
-after verifying a `resumed` account), so the user doesn't retype it.
-Page, on success: saves the pending email (and clears `resumed`), toast, goes to `/login` (email prefilled).
+The email field starts with the pending email, when there is one (after a `needs-reset` from login), so the user doesn't retype it.
+Page, on success: saves the pending email, toast, goes to `/login` (email prefilled).
 Step 2 has "Resend" (45 s countdown) and "Change email" (back to step 1).
 
 ### 4.5 The sign-in prompt and the page you wanted
@@ -263,10 +274,10 @@ API calls ......... shared/api/client.ts asks fetchAuthSession() for the ID toke
 | User reloads `/verify` | Pending email survives (`sessionStorage`); auto-login is lost, so the result is `confirmed` and they log in by hand | By design |
 | User closes the tab on the code screen | Pending email is gone; logging in again sends a new code | By design |
 | Confirming in two tabs | The second gets "already confirmed", handled as `confirmed` | By design |
-| Sign-up for an email that exists | See 4.2: resend decides which message | By design |
-| Resend fails during a repeat sign-up because of the rate limit or no network | The user sees "too many attempts" or "no connection", not "email already used" | Handled (2026-12-14) |
-| Repeat sign-up with a different password, or someone else's email | The new password is ignored; after verifying, the user is sent to choose a password | Handled (2026-12-14); tested live on dev (2026-12-20) |
-| Someone pre-created an unfinished account with your email, you verify, then leave before choosing a password | The account is confirmed but still holds THEIR password until you finish `/forgot-password`, so they can log in during that window | Known gap. Full fix: on a repeat sign-up, delete the unfinished account server-side (admin rights) and create a new one. Do before real users |
+| Sign-up for an email that exists | See 4.2: an unfinished account is replaced, a finished one is reported | By design |
+| Repeat sign-up with a different password, or after someone else used your email | The old unfinished account is deleted; the new password and name are the ones kept | Handled by 4.2, tested live on dev |
+| Someone signs up with your email while your own sign-up is waiting for its code | Yours is replaced and your code stops working. Entering the NEW code confirms THEIR account and password | Accepted risk, see 4.2 |
+| The owner types the code in the instant between the server's status check and its delete | The just-confirmed, still empty account is deleted; sign up again | Accepted, the window is milliseconds |
 | `fetchAuthSession()` **throws** on page load (offline, service error) | `refreshAuth()` sets `anonymous` even though Amplify kept the tokens; a reload fixes it | Known limitation, not fixed |
 | Auto sign-in matching | `confirmSignUp` compares the username as an exact string; the app passes the same string it signed up with | OK today |
 | Existing users from the hosted-UI days | Must sign in again; old `oidc.*` storage keys are deleted at startup | Backlog (item 5) |

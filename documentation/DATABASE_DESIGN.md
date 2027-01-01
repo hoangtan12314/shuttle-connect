@@ -272,12 +272,12 @@ here are ALL.
 
 ## Rate-limit counters (Main table)
 
-Per-user, per-action request budgets (`RateLimiterDynamoDB`, `infrastructure/dynamodb/repository/`).
-One item per user, action and fixed time window:
+Per-subject, per-action request budgets (`RateLimiterDynamoDB`, `infrastructure/dynamodb/repository/`).
+One item per subject, action and fixed time window:
 
 | Attribute | Value |
 |---|---|
-| `PK` | `RATE#<userId>` |
+| `PK` | `RATE#<subject>`: a user id, or `email:<sha256 of the email>` for the signed-out sign-up discard |
 | `SK` | `<action>#<windowStartEpochSeconds>`, e.g. `cover-upload#1762761600` |
 | `count` | requests counted in this window |
 | `expires_at` | window end + 1 h, in epoch seconds — the table's existing TTL attribute |
@@ -289,7 +289,7 @@ parallel requests can't both get past it. No GSI keys (never in an index); TTL r
 
 Fixed windows let a user reach up to 2× the limit around a window boundary. That's accepted: the
 goal is bounding abuse, not exact pacing. Current rules live in `@shuttle-connect/types`:
-`COVER_UPLOAD_LIMIT` (20/hour) and `SESSION_CREATE_LIMIT` (10/day).
+`COVER_UPLOAD_LIMIT` (20/hour), `SESSION_CREATE_LIMIT` (10/day) and `DISCARD_SIGN_UP_LIMIT` (3/hour).
 
 ---
 
