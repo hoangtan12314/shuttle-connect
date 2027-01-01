@@ -10,7 +10,7 @@ import { DYNAMODB_CLIENT, TABLE_NAME } from '../provider';
 // counter is never removed while its window is still live, even with clock skew.
 const TTL_GRACE_SECONDS = 60 * 60;
 
-// Fixed-window counter: one item per (user, action, window), PK RATE#<userId>,
+// Fixed-window counter: one item per (subject, action, window), PK RATE#<subject>,
 // SK <action>#<windowStart>. A single conditional UpdateItem both checks and increments, so two
 // parallel requests can't both pass the limit. Fixed (not sliding) windows mean a user can reach
 // up to 2x the limit around a window boundary -- fine for bounding abuse, far simpler than a log.
@@ -21,7 +21,7 @@ export class RateLimiterDynamoDB implements RateLimiter {
     @Inject(TABLE_NAME) private tableName: string,
   ) {}
 
-  async consume(userId: string, action: RateLimitedAction, rule: RateLimitRule): Promise<void> {
+  async consume(subject: string, action: RateLimitedAction, rule: RateLimitRule): Promise<void> {
     const nowSeconds = Math.floor(Date.now() / 1000);
     const windowStart = Math.floor(nowSeconds / rule.windowSeconds) * rule.windowSeconds;
     const windowEnd = windowStart + rule.windowSeconds;
@@ -30,7 +30,7 @@ export class RateLimiterDynamoDB implements RateLimiter {
       await this.client.send(
         new UpdateCommand({
           TableName: this.tableName,
-          Key: { PK: `RATE#${userId}`, SK: `${action}#${windowStart}` },
+          Key: { PK: `RATE#${subject}`, SK: `${action}#${windowStart}` },
           UpdateExpression: 'ADD #count :one SET expires_at = :expiresAt',
           ConditionExpression: 'attribute_not_exists(#count) OR #count < :limit',
           ExpressionAttributeNames: { '#count': 'count' },
