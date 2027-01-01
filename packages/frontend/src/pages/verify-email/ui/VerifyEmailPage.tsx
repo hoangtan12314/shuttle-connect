@@ -15,7 +15,6 @@ export function VerifyEmailPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuthUser();
   const email = usePendingEmailStore((state) => state.email);
-  const resumed = usePendingEmailStore((state) => state.resumed);
   const setPendingEmail = usePendingEmailStore((state) => state.setEmail);
 
   if (isAuthenticated) return <Navigate to="/" replace />;
@@ -28,13 +27,9 @@ export function VerifyEmailPage() {
       await refreshAuth();
       return;
     }
-    // An unfinished account keeps the password from its first sign-up, which may not be this
-    // person's: have them choose one now. The email stays either way, to prefill the next form.
-    toast.success(resumed ? t.verifiedChoosePassword : t.verifiedLogin);
-    await navigate({
-      to: resumed ? '/forgot-password' : '/login',
-      replace: true,
-    });
+    // The email stays, to prefill the login form.
+    toast.success(t.verifiedLogin);
+    await navigate({ to: '/login', replace: true });
   };
 
   return (

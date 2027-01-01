@@ -17,13 +17,9 @@ import { SubmitButton } from '@/shared/ui/submit-button';
 import { authErrorKey } from '@/shared/lib';
 import { useT } from '@/shared/i18n';
 import { makeSignUpSchema, type SignUpValues } from '../model/schema';
-import { submitSignUp, type SignUpOutcome } from '../model/submit-sign-up';
+import { submitSignUp } from '../model/submit-sign-up';
 
-export function SignUpForm({
-  onDone,
-}: {
-  onDone: (outcome: SignUpOutcome, email: string) => void;
-}) {
+export function SignUpForm({ onDone }: { onDone: (email: string) => void }) {
   const t = useT();
   const schema = useMemo(() => makeSignUpSchema(t), [t]);
   const [errorKey, setErrorKey] = useState<ReturnType<
@@ -38,7 +34,8 @@ export function SignUpForm({
   const onSubmit = async (values: SignUpValues) => {
     setErrorKey(null);
     try {
-      onDone(await submitSignUp(values), values.email);
+      await submitSignUp(values);
+      onDone(values.email);
     } catch (error) {
       setErrorKey(authErrorKey(error));
     }

@@ -16,6 +16,11 @@ export interface UpdateProfileInput {
   fullName?: string
 }
 
+// POST /api/v1/auth/discard-unfinished-sign-up (public).
+export interface DiscardUnfinishedSignUpInput {
+  email: string;
+}
+
 export interface CompleteOnboardingInput {
   // Collected at sign-up, so normally left out: the stored name is kept.
   fullName?: string;

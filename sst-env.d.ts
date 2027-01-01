@@ -11,6 +11,10 @@ declare module "sst" {
       "secret": string
       "type": "sst.aws.CognitoUserPoolClient"
     }
+    "auth-handler": {
+      "name": string
+      "type": "sst.aws.Function"
+    }
     "court-handler": {
       "name": string
       "type": "sst.aws.Function"

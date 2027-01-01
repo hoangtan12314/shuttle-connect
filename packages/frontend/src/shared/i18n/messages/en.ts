@@ -61,9 +61,6 @@ export const en = {
   resendIn: 'Resend in',
   codeSent: 'New code sent.',
   verifiedLogin: 'Email verified. Log in to continue.',
-  verifiedChoosePassword: 'Email verified. Now choose your password.',
-  unfinishedAccount:
-    'This email already started signing up. We sent a new code. Once it is verified, you will choose a password again.',
   forgotT: 'Reset your password',
   forgotSub: 'Enter your email and we’ll send you a 6-digit code.',
   sendCode: 'Send code',

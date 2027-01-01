@@ -61,9 +61,6 @@ export const vi = {
   resendIn: 'Gửi lại mã sau',
   codeSent: 'Đã gửi mã mới.',
   verifiedLogin: 'Đã xác minh email. Đăng nhập để tiếp tục.',
-  verifiedChoosePassword: 'Đã xác minh email. Giờ hãy chọn mật khẩu của bạn.',
-  unfinishedAccount:
-    'Email này đã bắt đầu đăng ký. Chúng tôi đã gửi mã mới. Sau khi xác minh, bạn sẽ chọn lại mật khẩu.',
   forgotT: 'Đặt lại mật khẩu',
   forgotSub: 'Nhập email, chúng tôi sẽ gửi cho bạn mã 6 số.',
   sendCode: 'Gửi mã',
