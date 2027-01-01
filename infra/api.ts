@@ -1,4 +1,4 @@
-import { sessionFunction, courtFunction, requestFunction, userFunction } from "./function";
+import { sessionFunction, courtFunction, requestFunction, userFunction, authFunction } from "./function";
 import { siteOrigins } from "./site";
 
 // One path for both the route registration and its routeSettings entry, so the throttle can't
@@ -7,6 +7,7 @@ import { siteOrigins } from "./site";
 // PATCH /sessions/{proxy+} below for this exact path, so cover uploads get their own throttle
 // without pulling withdraw/decide-request (which also go through that catch-all) into it.
 const COVER_PATH = "/sessions/{id}/cover";
+const DISCARD_SIGN_UP_PATH = "/auth/discard-unfinished-sign-up";
 
 export const api = new sst.aws.ApiGatewayV2("shuttle-connect-api", {
   cors: {
@@ -24,10 +25,15 @@ export const api = new sst.aws.ApiGatewayV2("shuttle-connect-api", {
         throttlingRateLimit: 50,
         throttlingBurstLimit: 100,
       },
-      // On a NEW stage this block fails the first deploy with "Unable to find Route by key": the Stage
-      // (routeSettings included) is created in this constructor, before any api.route() below has run.
-      // Comment `routeSettings` out for that first deploy, then restore it and deploy again
-      // (documentation/DEPLOYMENT.md).
+      // An entry for a route that doesn't exist yet fails with "Unable to find Route by key": the Stage
+      // (routeSettings included) is updated before the api.route() calls below have created anything.
+      // That hits a NEW stage, and any deploy that adds a route together with its entry. SST can then
+      // record the entry as applied although AWS rejected it, so redeploying never retries. Deploy the
+      // route first and add its entry in a second deploy (documentation/DEPLOYMENT.md).
+      //
+      // TODO second deploy, once POST /api/v1/auth/discard-unfinished-sign-up exists on every stage: it
+      // is public and can delete (unfinished) accounts, so give it `POST /api/v1${DISCARD_SIGN_UP_PATH}`
+      // at rate 2, burst 5. The per-email limit covers one victim; this covers a flood of many emails.
       //
       // Its own, much tighter throttle for cover uploads. The per-user limit in the app
       // (RateLimiter, 20/hour) can't help here: it runs inside the Lambda, after API Gateway, so a
@@ -68,5 +74,6 @@ if ($app.stage !== "production") v1("POST", "/courts", courtFunction);
 v1("GET", "/courts/{proxy+}", courtFunction);
 v1("POST", "/requests", requestFunction);
 v1("GET", "/requests/{proxy+}", requestFunction);
+v1("POST", DISCARD_SIGN_UP_PATH, authFunction);
 v1("GET", "/users/{proxy+}", userFunction);
 v1("PATCH", "/users/{proxy+}", userFunction);

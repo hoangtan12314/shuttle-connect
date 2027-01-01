@@ -55,6 +55,26 @@ export const requestFunction = new sst.aws.Function("request-handler", {
   nodejs: externalEsbuildConfig,
 });
 
+// Signed-out routes (POST /auth/...). The pool is deliberately NOT linked: a link grants
+// cognito-idp:* on it, and this function is reachable without a token. It gets the two actions it
+// uses and nothing else. The table is for its rate-limit counter.
+export const authFunction = new sst.aws.Function("auth-handler", {
+  handler:
+    "packages/server/src/infrastructure/function/lambda/auth.lambda.handler",
+  link: [table],
+  environment: { USER_POOL_ID: userPool.id },
+  permissions: [
+    {
+      actions: ["cognito-idp:AdminGetUser", "cognito-idp:AdminDeleteUser"],
+      resources: [userPool.arn],
+    },
+  ],
+  logging: {
+    retention: "1 month",
+  },
+  nodejs: externalEsbuildConfig,
+});
+
 export const userFunction = new sst.aws.Function("user-handler", {
   handler:
     "packages/server/src/infrastructure/function/lambda/user.lambda.handler",
